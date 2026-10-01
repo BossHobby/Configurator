@@ -251,6 +251,7 @@ export interface profile_wing_autolaunch_t {
 
 export interface profile_wing_t {
   autolaunch: profile_wing_autolaunch_t;
+  banked_turns?: number;
 }
 
 export interface profile_navigation_t {
@@ -260,6 +261,10 @@ export interface profile_navigation_t {
   rth_throttle_min: number;
   rth_throttle_hover: number;
   rth_throttle_max: number;
+  cruise_throttle?: number;
+  max_bank_angle?: number;
+  loiter_radius?: number;
+  loiter_direction?: number;
 }
 
 export interface blackbox_preset_t {
