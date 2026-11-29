@@ -202,8 +202,15 @@ export interface profile_osd_profile_t {
   elements: number[];
 }
 
+export interface profile_osd_canvas_t {
+  cols: number;
+  rows: number;
+}
+
 export interface profile_osd_t {
   guac_mode: number;
+  // the screen last seen connected; zero until then, absent on older firmware
+  canvas?: profile_osd_canvas_t;
   profiles: profile_osd_profile_t[];
   callsign?: string;
   elements?: number[];
