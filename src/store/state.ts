@@ -54,6 +54,7 @@ export const useStateStore = defineStore("state", {
     home_bearing: 0,
     home_distance: 0,
     attitude: [],
+    pitot_airspeed: 0, // m/s, the wing airspeed sensor's reading
   }),
   getters: {
     vbat(state) {

@@ -345,6 +345,18 @@
   "wing.turn_coordination": {
     "text": "In Level mode, add the pitch and yaw rate a coordinated turn needs at the current bank, so the nose holds altitude and the rudder follows the turn. Navigation and autolaunch always coordinate turns."
   },
+  "wing.airspeed_sensor": {
+    "text": "I2C differential pressure sensor on a pitot tube, detected at boot and again when a changed selection is applied. The airspeed OSD element's Pitot sensor option shows its reading, on the ground too."
+  },
+  "wing.airspeed_use": {
+    "text": "Fly on the sensor's airspeed for PID scaling, turn coordination and the climb limit. Off, the sensor is shown on the OSD and logged only, and the wing flies on its GPS and throttle estimates."
+  },
+  "wing.airspeed_zero": {
+    "text": "Pressure the sensor reads at rest, measured when the sensor is first detected and saved. Later boots are checked against it: the OSD shows PITOT: CHECK ZERO while the sensor reads away from it at rest, usually wind into the tube. If it stays with the tube covered, Measure again takes a new one; keep the wing still indoors or the tube covered."
+  },
+  "wing.airspeed_scale": {
+    "text": "Correction applied to the sensor's pressure. With GPS it is learned in flight once turns have shown the wind, and saved after disarming."
+  },
   "navigation.cruise_throttle": {
     "text": "Throttle for level flight in loiter, cruise and RTH. Navigation adds throttle while climbing and reduces it while descending. PID gains are tuned at the airspeed this throttle gives and are scaled up at lower throttle and down at higher throttle."
   },

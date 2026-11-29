@@ -264,6 +264,9 @@ export interface profile_wing_autolaunch_t {
 export interface profile_wing_t {
   autolaunch: profile_wing_autolaunch_t;
   turn_coordination?: number;
+  airspeed_sensor?: number;
+  airspeed_use?: number;
+  airspeed_scale?: number;
 }
 
 export interface profile_navigation_t {
@@ -506,8 +509,9 @@ export interface target_info_t {
   usart_ports: string[];
 
   gyro_id: number;
-  // The barometer found at boot, zero for none; from protocol 0.2.10.
+  // Sensors found at boot, zero for none; from protocol 0.2.10.
   baro_id?: number;
+  airspeed_id?: number;
   vehicle_type: number;
 
   // A stable chip id, from protocol 0.2.10.
