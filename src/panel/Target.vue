@@ -19,6 +19,10 @@
         <dt class="mb-1 text-xs text-muted">Gyro</dt>
         <dd class="text-sm">{{ info.gyro_name }}</dd>
       </div>
+      <div v-if="info.baro_id !== undefined">
+        <dt class="mb-1 text-xs text-muted">Barometer</dt>
+        <dd class="text-sm">{{ BARO_NAMES[info.baro_id] }}</dd>
+      </div>
       <div class="sm:col-span-2">
         <dt class="mb-1 text-xs text-muted">Features</dt>
         <dd class="text-sm">{{ features }}</dd>
@@ -37,7 +41,7 @@
 </template>
 <script lang="ts">
 import Panel from "@/components/ui/Panel.vue";
-import { useConstantStore } from "@/store/constants";
+import { BARO_NAMES, useConstantStore } from "@/store/constants";
 import { useInfoStore } from "@/store/info";
 import { useSerialStore } from "@/store/serial";
 import { useTargetStore } from "@/store/target";
@@ -60,6 +64,7 @@ export default defineComponent({
 
       Features: computed(() => constants.Features),
       GyroType: computed(() => constants.GyroType),
+      BARO_NAMES,
     };
   },
   computed: {

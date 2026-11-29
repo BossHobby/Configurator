@@ -31,6 +31,7 @@ export const useInfoStore = defineStore("info", {
 
     gyro_id: 0,
     gyro_name: "",
+    baro_id: undefined,
     vehicle_type: 0,
     uid: undefined,
     rx_protocol: 0,
