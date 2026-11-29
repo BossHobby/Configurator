@@ -13,6 +13,7 @@
           v-if="!is_hd"
           v-model="preview"
           label="Preview format"
+          :disabled="!!boardFormat"
           :options="[
             { label: 'NTSC', value: 'NTSC' },
             { label: 'PAL', value: 'PAL' },
@@ -203,7 +204,8 @@ export default defineComponent({
   data() {
     return {
       selectedIndex: 0,
-      preview: "NTSC",
+      // for firmware whose profile cannot store the canvas
+      localPreview: "NTSC",
       osdProfile: 0,
       showDjiGuides: loadDjiGuides(),
       osdProfileOptions: [
@@ -224,10 +226,19 @@ export default defineComponent({
     selectedElement() {
       return this.elements.find((el) => el.index === this.selectedIndex);
     },
+    // The screen the board sees, else the one last stored in the profile,
+    // else the board's idle default.
+    display() {
+      const { connected, cols, rows } = this.osd.screen;
+      if (connected && cols) return { cols, rows };
+      const canvas = this.profile.osd.canvas;
+      if (canvas?.cols) return { cols: canvas.cols, rows: canvas.rows };
+      return cols ? { cols, rows } : undefined;
+    },
     is_hd() {
       // Analog OSDs can speak DisplayPort too, so prefer what the board reports.
-      if (this.osd.screen.cols) {
-        return this.osd.screen.cols > 30;
+      if (this.display) {
+        return this.display.cols > 30;
       }
       return this.profile.serial.digital_vtx > 0;
     },
@@ -236,6 +247,19 @@ export default defineComponent({
       const { connected, cols, rows } = this.osd.screen;
       if (!connected || !cols || this.is_hd) return undefined;
       return rows < 16 ? "NTSC" : "PAL";
+    },
+    preview: {
+      get(): string {
+        if (this.display) return this.display.rows < 16 ? "NTSC" : "PAL";
+        return this.localPreview;
+      },
+      set(format: string) {
+        if (!this.profile.osd.canvas) {
+          this.localPreview = format;
+          return;
+        }
+        this.store_canvas(30, format == "PAL" ? 16 : 13);
+      },
     },
     // What the board sees on its OSD link, where it reports that.
     displayState() {
@@ -257,9 +281,8 @@ export default defineComponent({
         return { width: 30, height: 15 };
       }
       // The goggle's canvas, or firmware that does not report one draws 50x18.
-      const { cols, rows } = this.osd.screen;
-      return cols && rows
-        ? { width: cols, height: rows }
+      return this.display
+        ? { width: this.display.cols, height: this.display.rows }
         : { width: 50, height: 18 };
     },
     screen() {
@@ -409,11 +432,13 @@ export default defineComponent({
     },
   },
   watch: {
-    boardFormat: {
+    "osd.screen": {
       immediate: true,
-      handler(format?: string) {
-        // follow the camera the board detected
-        if (format) this.preview = format;
+      handler(screen) {
+        // remember the camera or goggles the board sees for when it does not
+        if (screen.connected && screen.cols) {
+          this.store_canvas(screen.cols, screen.rows);
+        }
       },
     },
     elements() {
@@ -458,6 +483,11 @@ export default defineComponent({
       .then((_) => this.draw_canvas());
   },
   methods: {
+    store_canvas(cols: number, rows: number) {
+      const canvas = this.profile.osd.canvas;
+      if (!canvas || (canvas.cols == cols && canvas.rows == rows)) return;
+      this.profile.osd = { ...this.profile.osd, canvas: { cols, rows } };
+    },
     elementLabel(name: string) {
       const label = name
         .toLowerCase()

@@ -7,7 +7,7 @@ import semver from "semver";
 import { decodeSemver } from "./util";
 import { useRootStore } from "./root";
 import { timeAgo } from "@/mixin/filters";
-import type { aux_function_map_t } from "./types";
+import type { aux_function_map_t, profile_osd_canvas_t } from "./types";
 import { useTargetStore } from "./target";
 import { useInfoStore } from "./info";
 import { profileBackups } from "./util/profile-backup";
@@ -72,6 +72,7 @@ export const useProfileStore = defineStore("profile", {
       callsign: "",
       elements: [],
       elements_hd: [],
+      canvas: undefined as profile_osd_canvas_t | undefined,
       profiles: [
         {
           callsign: "",
