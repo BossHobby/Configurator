@@ -63,6 +63,9 @@ enum GyroTypeV021 {
   LSM6DSK320X,
 }
 
+// Indexed by info.baro_id.
+export const BARO_NAMES = ["None", "BMP280", "BMP388", "DPS310"];
+
 enum AuxChannelsLegacy {
   CHANNEL_5,
   CHANNEL_6,

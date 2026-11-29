@@ -506,6 +506,8 @@ export interface target_info_t {
   usart_ports: string[];
 
   gyro_id: number;
+  // The barometer found at boot, zero for none; from protocol 0.2.10.
+  baro_id?: number;
   vehicle_type: number;
 
   // A stable chip id, from protocol 0.2.10.
