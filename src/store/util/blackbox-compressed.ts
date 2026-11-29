@@ -25,6 +25,8 @@ const INT16_DELTA_FIELDS = new Set<BlackboxField>([
   BlackboxField.GPS_VEL,
   BlackboxField.GPS_FIX,
   BlackboxField.RX_LINK,
+  BlackboxField.BATTERY,
+  BlackboxField.VELOCITY,
 ]);
 
 function toInt16(value: number) {
@@ -62,7 +64,7 @@ export class CompressedBlackboxDecoder {
     // Add other fields in enum order
     for (
       let field = BlackboxField.PID_P_TERM;
-      field <= BlackboxField.RX_LINK;
+      field <= BlackboxField.VELOCITY;
       field++
     ) {
       if (this.fieldflags & (1 << field)) {
@@ -159,7 +161,7 @@ export class CompressedBlackboxDecoder {
     // Process remaining fields in the order they appear in the compressed data
     for (
       let field = BlackboxField.PID_P_TERM;
-      field <= BlackboxField.RX_LINK;
+      field <= BlackboxField.VELOCITY;
       field++
     ) {
       // Skip fields that are not enabled

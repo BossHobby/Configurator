@@ -201,12 +201,13 @@ export default defineComponent({
             this.info.quic_semver_gte("0.2.10")
           ) {
             this.profile.blackbox.field_flags |=
-              (1 << BlackboxField.GPS_COORD) |
+              (1 << BlackboxField.POSITION) |
               (1 << BlackboxField.GPS_HOME) |
               (1 << BlackboxField.ALTITUDE) |
               (1 << BlackboxField.ATTITUDE) |
               (1 << BlackboxField.GPS_VEL) |
-              (1 << BlackboxField.GPS_FIX);
+              (1 << BlackboxField.GPS_FIX) |
+              (1 << BlackboxField.VELOCITY);
           }
         }
       },
@@ -330,12 +331,13 @@ export default defineComponent({
         this.info.quic_semver_gte("0.2.10")
       ) {
         this.profile.blackbox.field_flags |=
-          (1 << BlackboxField.GPS_COORD) |
+          (1 << BlackboxField.POSITION) |
           (1 << BlackboxField.GPS_HOME) |
           (1 << BlackboxField.ALTITUDE) |
           (1 << BlackboxField.ATTITUDE) |
           (1 << BlackboxField.GPS_VEL) |
-          (1 << BlackboxField.GPS_FIX);
+          (1 << BlackboxField.GPS_FIX) |
+          (1 << BlackboxField.VELOCITY);
       }
       this.current_preset = -1;
     },

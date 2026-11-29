@@ -163,9 +163,10 @@ export const BlackboxFields: { [index: number]: BlackboxFieldDef } = {
     scale: 1,
     unit: BlackboxFieldUnit.NONE,
   },
-  [BlackboxField.GPS_COORD]: {
-    name: "gps_coord",
-    title: "GPS Coordinates",
+  // The navigation position estimate.
+  [BlackboxField.POSITION]: {
+    name: "position",
+    title: "Position",
     axis: ["Latitude", "Longitude"],
     scale: 10000000,
     unit: BlackboxFieldUnit.DEGREES,
@@ -248,6 +249,21 @@ export const BlackboxFields: { [index: number]: BlackboxFieldDef } = {
     ],
     scale: 1,
     unit: BlackboxFieldUnit.NONE,
+  },
+  [BlackboxField.BATTERY]: {
+    name: "battery",
+    title: "Battery",
+    axis: ["Voltage (0.01 V)", "Current (0.01 A)", "Consumed (mAh)"],
+    scale: 1,
+    unit: BlackboxFieldUnit.NONE,
+  },
+  // The navigation velocity estimate; GPS Velocity is the receiver's measurement.
+  [BlackboxField.VELOCITY]: {
+    name: "velocity",
+    title: "Velocity",
+    axis: ["North", "East", "Up"],
+    scale: BLACKBOX_SCALE,
+    unit: BlackboxFieldUnit.METERS_PER_SECOND,
   },
 };
 

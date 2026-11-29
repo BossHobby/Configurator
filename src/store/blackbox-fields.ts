@@ -15,7 +15,7 @@ export enum BlackboxField {
   GYRO_FILTER,
   OUTPUT,
   CPU_LOAD,
-  GPS_COORD,
+  POSITION,
   GPS_HOME,
   ALTITUDE,
   DEBUG,
@@ -23,4 +23,6 @@ export enum BlackboxField {
   GPS_VEL,
   GPS_FIX,
   RX_LINK,
+  BATTERY,
+  VELOCITY,
 }
