@@ -465,6 +465,16 @@ export default defineComponent({
             name: "AIRSPEED",
             enabled: this.info.is_wing,
             text: unit("\x70A 54\x9e", "\x70A 34\x9d"),
+            options: [
+              {
+                label: "Flown airspeed",
+                text: unit("\x70A 54\x9e", "\x70A 34\x9d"),
+              },
+              {
+                label: "Pitot sensor",
+                text: unit("\x70P 52\x9e", "\x70P 32\x9d"),
+              },
+            ],
           },
           {
             name: "WIND",

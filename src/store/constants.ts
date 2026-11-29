@@ -66,6 +66,9 @@ enum GyroTypeV021 {
 // Indexed by info.baro_id.
 export const BARO_NAMES = ["None", "BMP280", "BMP388", "DPS310"];
 
+// Indexed by profile.wing.airspeed_sensor and info.airspeed_id.
+export const AIRSPEED_SENSOR_NAMES = ["None", "MS4525DO", "DLVR-L10D"];
+
 enum AuxChannelsLegacy {
   CHANNEL_5,
   CHANNEL_6,

@@ -14,6 +14,7 @@ export enum QuicCmd {
   OSD,
   RX,
   Mission,
+  Airspeed,
   Max,
 }
 
@@ -69,6 +70,11 @@ export enum QuicMission {
   Get,
   Set,
   Clear,
+}
+
+export enum QuicAirspeed {
+  ZeroGet,
+  ZeroMeasure,
 }
 
 export enum QuicFlag {

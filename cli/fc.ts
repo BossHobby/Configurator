@@ -32,6 +32,7 @@ import {
 import { CBOR } from "@/store/serial/cbor";
 import { lzssDecode } from "@/store/serial/lzss";
 import {
+  QuicAirspeed,
   QuicBlackbox,
   QuicCmd,
   QuicFlag,
@@ -74,6 +75,8 @@ commands:
         [--watch <ms>] [--count <n>]  poll, one JSON line per sample
   cal-imu                    calibrate the accelerometer (board level and still)
   cal-sticks                 start stick calibration
+  cal-airspeed               measure the airspeed sensor's zero again (wing still, tube out of the wind)
+  airspeed-zero              print the airspeed sensor's stored zero ({sensor, zero} in Pa; sensor 0 while unmeasured)
   blackbox list              list recorded blackbox files
   blackbox get <index>       download a file (index into blackbox list's files)
         [--format json|bbl] [--out <file|->]
@@ -710,6 +713,14 @@ async function main() {
     case "cal-sticks":
       await fc.command(QuicCmd.CalSticks);
       print({ ok: true });
+      break;
+
+    case "airspeed-zero":
+      print((await fc.command(QuicCmd.Airspeed, QuicAirspeed.ZeroGet))[0]);
+      break;
+
+    case "cal-airspeed":
+      print((await fc.command(QuicCmd.Airspeed, QuicAirspeed.ZeroMeasure))[0]);
       break;
 
     case "blackbox": {
