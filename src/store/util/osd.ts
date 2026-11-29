@@ -51,12 +51,20 @@ export class OSD {
         return (element >> 12) & 0xff;
       case "pos_hd_y":
         return (element >> 20) & 0xff;
+      case "option":
+        return (element >>> 28) & 0x0f;
       default:
         return 0;
     }
   }
 
+  // The option occupies the top bits; keep the element an unsigned 32-bit
+  // value rather than the negative number JavaScript's bitwise operators give.
   public static elementEncode(element, attr, val) {
+    return OSD.elementEncodeBits(element, attr, val) >>> 0;
+  }
+
+  private static elementEncodeBits(element, attr, val) {
     switch (attr) {
       case "active":
         if (val) {
@@ -78,6 +86,8 @@ export class OSD {
         return (element & ~(0xff << 12)) | ((val & 0xff) << 12);
       case "pos_hd_y":
         return (element & ~(0xff << 20)) | ((val & 0xff) << 20);
+      case "option":
+        return (element & ~(0x0f << 28)) | ((val & 0x0f) << 28);
       default:
         return element;
     }

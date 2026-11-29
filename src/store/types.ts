@@ -209,6 +209,8 @@ export interface profile_osd_canvas_t {
 
 export interface profile_osd_t {
   guac_mode: number;
+  // 0 metric, 1 imperial; absent before profile 0.3.0
+  units?: number;
   // the screen last seen connected; zero until then, absent on older firmware
   canvas?: profile_osd_canvas_t;
   profiles: profile_osd_profile_t[];
