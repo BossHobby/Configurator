@@ -16,7 +16,9 @@ export const DEFAULT_MOTOR = {
   digital_idle: 4.5,
 };
 
-const OSD_CRSF_TX_POWER_ELEMENT = 18;
+const OSD_VOLTS_ELEMENT = 2;
+const OSD_VOLTS_CELL_COMPENSATED = 1;
+const OSD_CRSF_TX_POWER_ELEMENT = 17;
 
 export function fixedMotorMixer(propsOut) {
   const sources = [
@@ -146,8 +148,26 @@ function migrateImpliedVtxProtocol(profile) {
   return { ...profile.vtx, protocol: VTX_PROTOCOL_MSP_VTX };
 }
 
-function migrateCrsfTxPowerOsdElement(elements, defaultElements) {
+// Profile 0.3.0 merges the fuel gauge (sag-compensated) and filtered volts
+// elements into one volts element whose option selects the source. Prefer
+// the filtered element when both were shown.
+function migrateVoltsOsdElement(elements) {
   const migrated = [...(Array.isArray(elements) ? elements : [])];
+  const fuelgauge = migrated[OSD_VOLTS_ELEMENT] ?? 0;
+  const filtered = migrated[OSD_VOLTS_ELEMENT + 1] ?? 0;
+  // Later elements move up one slot; the array keeps its length.
+  migrated.splice(OSD_VOLTS_ELEMENT + 1, 1);
+  migrated.push(0);
+  migrated[OSD_VOLTS_ELEMENT] =
+    OSD.elementDecode(fuelgauge, "active") &&
+    !OSD.elementDecode(filtered, "active")
+      ? OSD.elementEncode(fuelgauge, "option", OSD_VOLTS_CELL_COMPENSATED)
+      : filtered;
+  return migrated;
+}
+
+function migrateCrsfTxPowerOsdElement(elements, defaultElements) {
+  const migrated = [...elements];
   while (migrated.length <= OSD_CRSF_TX_POWER_ELEMENT) {
     migrated.push(0);
   }
@@ -309,7 +329,7 @@ export function migrateProfileVersion(
       profile.osd.profiles = profile.osd.profiles.map((osdProfile, index) => ({
         ...osdProfile,
         elements: migrateCrsfTxPowerOsdElement(
-          osdProfile?.elements,
+          migrateVoltsOsdElement(osdProfile?.elements),
           default_profile.osd?.profiles?.[index]?.elements,
         ),
       }));

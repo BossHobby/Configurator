@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-4">
-    <div class="grid gap-4 sm:grid-cols-3">
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <FieldSelect
         v-model="osdProfile"
         label="OSD profile"
@@ -35,6 +35,15 @@
           {{ displayState.text }}
         </p>
       </div>
+      <FieldSelect
+        v-if="hasElementOptions"
+        v-model="units"
+        label="Units"
+        :options="[
+          { label: 'Metric', value: 0 },
+          { label: 'Imperial', value: 1 },
+        ]"
+      />
       <label class="text-xs text-muted"
         >Callsign<input
           v-model="callsign"
@@ -101,7 +110,7 @@
           v-if="selectedElement"
           class="mt-4 space-y-3 border-t border-line pt-4"
         >
-          <h3 class="text-sm font-semibold capitalize">
+          <h3 class="text-sm font-semibold">
             {{ elementLabel(selectedElement.name) }}
           </h3>
           <div class="grid grid-cols-2 gap-3">
@@ -126,6 +135,18 @@
                 @change="setPosition('y', $event)"
             /></label>
           </div>
+          <FieldSelect
+            v-if="selectedElement.options"
+            :model-value="selectedElement.option"
+            label="Display"
+            :options="
+              selectedElement.options.map((o, value) => ({
+                label: o.label,
+                value,
+              }))
+            "
+            @update:model-value="osd_set(selectedIndex, 'option', $event)"
+          />
           <Toggle
             :model-value="selectedElement.invert === 1"
             label="Invert text"
@@ -173,6 +194,15 @@ function roundRect(
 }
 
 const DJI_GUIDES_KEY = "osd-dji-guides";
+
+interface ElementOption {
+  label: string;
+  text: string;
+}
+
+// Element options and units are stored from profile 0.3.0; option order
+// matches the firmware's option enums.
+const OSD_UNITS_IMPERIAL = 1;
 
 function loadDjiGuides() {
   try {
@@ -305,13 +335,60 @@ export default defineComponent({
     canvasHeight() {
       return this.screen.height * OSD.CHAR_HEIGHT * this.canvasScale;
     },
+    hasElementOptions() {
+      return this.profile.profileVersionGt("0.2.7");
+    },
+    units: {
+      get() {
+        return this.profile.osd.units ?? 0;
+      },
+      set(units: number) {
+        this.profile.osd = { ...this.profile.osd, units };
+      },
+    },
     elementOptions() {
-      const elements = [
+      const options = this.hasElementOptions;
+      const unit = (metric: string, imperial: string) =>
+        this.units === OSD_UNITS_IMPERIAL ? imperial : metric;
+      const elements: {
+        name: string;
+        enabled: boolean;
+        text: string;
+        options?: ElementOption[];
+      }[] = [
         { name: "CALLSIGN", enabled: true, text: this.callsign },
         { name: "CELL COUNT", enabled: true, text: "1S" },
-        { name: "FUELGAUGE VOLTS", enabled: true, text: " 4.3\x70" },
-        { name: "FILTERED VOLTS", enabled: true, text: " 4.3\x06" },
-        { name: "GYRO TEMP", enabled: true, text: "  40\x0e" },
+      ];
+      if (options) {
+        elements.push({
+          name: "VOLTS",
+          enabled: true,
+          text: " 4.2\x06",
+          options: [
+            { label: "Cell", text: " 4.2\x06" },
+            { label: "Cell, sag compensated", text: " 4.2\x70" },
+            { label: "Pack", text: "16.8\x06" },
+            { label: "Pack, sag compensated", text: "16.8\x70" },
+          ],
+        });
+      } else {
+        elements.push(
+          { name: "FUELGAUGE VOLTS", enabled: true, text: " 4.3\x70" },
+          { name: "FILTERED VOLTS", enabled: true, text: " 4.3\x06" },
+        );
+      }
+      elements.push(
+        options
+          ? {
+              name: "TEMP",
+              enabled: true,
+              text: unit("  40\x0e", " 104\x0d"),
+              options: [
+                { label: "Gyro", text: unit("  40\x0e", " 104\x0d") },
+                { label: "CPU", text: unit("  55\x0e", " 131\x0d") },
+              ],
+            }
+          : { name: "GYRO TEMP", enabled: true, text: "  40\x0e" },
         { name: "FLIGHT MODE", enabled: true, text: "   ACRO   " },
         { name: "RSSI", enabled: true, text: "\x7b  90" },
         { name: "STOPWATCH", enabled: true, text: "01:20" },
@@ -323,7 +400,7 @@ export default defineComponent({
         { name: "THROTTLE", enabled: true, text: "\x04  50" },
         { name: "VTX CHANNEL", enabled: true, text: "R:7:1" },
         { name: "CURRENT", enabled: true, text: "0.00\x9a" },
-      ];
+      );
       if (this.profile.profileVersionGt("0.2.2")) {
         elements.push({
           name: "CROSSHAIR",
@@ -347,7 +424,11 @@ export default defineComponent({
       }
       elements.push(
         { name: "GPS SATS", enabled: true, text: "\x1e\x1f 12" },
-        { name: "GPS SPEED", enabled: true, text: "\x70  45\x9e" },
+        {
+          name: "GPS SPEED",
+          enabled: true,
+          text: unit("\x70  45\x9e", "\x70  28\x9d"),
+        },
       );
       elements.push({
         name: "INCLINOMETER",
@@ -362,21 +443,33 @@ export default defineComponent({
         });
       }
       elements.push(
-        { name: "ALTITUDE", enabled: true, text: "\x7f 12.3\x0c" },
-        { name: "GPS HOME", enabled: true, text: "\x05 42.0\x0c" },
+        {
+          name: "ALTITUDE",
+          enabled: true,
+          text: unit("\x7f 12.3\x0c", "\x7f   40\x0f"),
+        },
+        {
+          name: "GPS HOME",
+          enabled: true,
+          text: unit("\x05 42.0\x0c", "\x05  138\x0f"),
+        },
       );
       if (this.profile.profileVersionGt("0.2.7")) {
         elements.push(
-          { name: "VARIO", enabled: true, text: "\x75  1.2\x9f" },
+          {
+            name: "VARIO",
+            enabled: true,
+            text: unit("\x75  1.2\x9f", "\x75  3.9\x99"),
+          },
           {
             name: "AIRSPEED",
             enabled: this.info.is_wing,
-            text: "\x70A 54\x9e",
+            text: unit("\x70A 54\x9e", "\x70A 34\x9d"),
           },
           {
             name: "WIND",
             enabled: this.info.is_wing,
-            text: "\x60  18\x9e",
+            text: unit("\x60  18\x9e", "\x60  11\x9d"),
           },
           { name: "RSSI DBM", enabled: true, text: "\x01 98" },
           { name: "SNR", enabled: true, text: "\x01 -7" },
@@ -390,9 +483,13 @@ export default defineComponent({
           return this.elementOptions[i];
         })
         .map((el, i) => {
+          const element = this.elementOptions[i];
+          const option = OSD.elementDecode(el, "option");
           return {
             index: i,
-            ...this.elementOptions[i],
+            ...element,
+            text: element.options?.[option]?.text ?? element.text,
+            option,
             active: OSD.elementDecode(el, "active"),
             invert: OSD.elementDecode(el, "invert"),
             pos: {
@@ -491,9 +588,10 @@ export default defineComponent({
     elementLabel(name: string) {
       const label = name
         .toLowerCase()
-        .replace(/\b(rssi|gps|crsf|vtx|osd)\b/g, (acronym) =>
+        .replace(/\b(rssi|gps|crsf|vtx|osd|snr|tx)\b/g, (acronym) =>
           acronym.toUpperCase(),
-        );
+        )
+        .replace(/\bdbm\b/g, "dBm");
       return label.charAt(0).toUpperCase() + label.slice(1);
     },
     translateMouse(evt: MouseEvent): Coord2D {
