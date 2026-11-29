@@ -10,10 +10,10 @@ import { BlackboxField } from "../blackbox-fields";
 import type { profile_t } from "../types";
 
 export interface FieldDefinition {
+  // The Betaflight field name, with its index for an array element.
   name: string;
   array_index?: number;
   blackbox_field: BlackboxField;
-  advance: number;
   signed: boolean;
   convert?: (v: number, scale: number) => number;
 }
@@ -36,79 +36,68 @@ export const DefaultFields: FieldDefinition[] = [
   {
     name: "loopIteration",
     blackbox_field: BlackboxField.LOOP,
-    advance: 1,
     signed: false,
   },
   {
     name: "time",
     blackbox_field: BlackboxField.TIME,
-    advance: 1,
     signed: false,
   },
 
   {
-    name: "axisP",
+    name: "axisP[0]",
     array_index: 0,
     blackbox_field: BlackboxField.PID_P_TERM,
-    advance: 0,
     signed: true,
   },
   {
-    name: "axisP",
+    name: "axisP[1]",
     array_index: 1,
     blackbox_field: BlackboxField.PID_P_TERM,
-    advance: 0,
     signed: true,
   },
   {
-    name: "axisP",
+    name: "axisP[2]",
     array_index: 2,
     blackbox_field: BlackboxField.PID_P_TERM,
-    advance: 1,
     signed: true,
   },
 
   {
-    name: "axisI",
+    name: "axisI[0]",
     array_index: 0,
     blackbox_field: BlackboxField.PID_I_TERM,
-    advance: 0,
     signed: true,
   },
   {
-    name: "axisI",
+    name: "axisI[1]",
     array_index: 1,
     blackbox_field: BlackboxField.PID_I_TERM,
-    advance: 0,
     signed: true,
   },
   {
-    name: "axisI",
+    name: "axisI[2]",
     array_index: 2,
     blackbox_field: BlackboxField.PID_I_TERM,
-    advance: 1,
     signed: true,
   },
 
   {
-    name: "axisD",
+    name: "axisD[0]",
     array_index: 0,
     blackbox_field: BlackboxField.PID_D_TERM,
-    advance: 0,
     signed: true,
   },
   {
-    name: "axisD",
+    name: "axisD[1]",
     array_index: 1,
     blackbox_field: BlackboxField.PID_D_TERM,
-    advance: 0,
     signed: true,
   },
   {
-    name: "axisD",
+    name: "axisD[2]",
     array_index: 2,
     blackbox_field: BlackboxField.PID_D_TERM,
-    advance: 1,
     signed: true,
   },
 
@@ -117,224 +106,207 @@ export const DefaultFields: FieldDefinition[] = [
   //"axisF[2]"
 
   {
-    name: "rcCommand",
+    name: "rcCommand[0]",
     array_index: 0,
     signed: true,
     blackbox_field: BlackboxField.RX,
-    advance: 0,
     convert: (val: number) => {
       return val / 2;
     },
   },
   {
-    name: "rcCommand",
+    name: "rcCommand[1]",
     array_index: 1,
     signed: true,
     blackbox_field: BlackboxField.RX,
-    advance: 0,
     convert: (val: number) => {
       return val / 2;
     },
   },
   {
-    name: "rcCommand",
+    name: "rcCommand[2]",
     array_index: 2,
     signed: true,
     blackbox_field: BlackboxField.RX,
-    advance: 0,
     convert: (val: number) => {
       return -val / 2;
     },
   },
   {
-    name: "rcCommand",
+    name: "rcCommand[3]",
     array_index: 3,
     signed: true,
     blackbox_field: BlackboxField.RX,
-    advance: 1,
     convert: convertOffset(1000),
   },
 
   {
-    name: "setpoint",
+    name: "setpoint[0]",
     array_index: 0,
     blackbox_field: BlackboxField.SETPOINT,
-    advance: 0,
     signed: true,
     convert: convertToDeg(1),
   },
   {
-    name: "setpoint",
+    name: "setpoint[1]",
     array_index: 1,
     blackbox_field: BlackboxField.SETPOINT,
-    advance: 0,
     signed: true,
     convert: convertToDeg(1),
   },
   {
-    name: "setpoint",
+    name: "setpoint[2]",
     array_index: 2,
     blackbox_field: BlackboxField.SETPOINT,
-    advance: 0,
     signed: true,
     convert: convertToDeg(-1),
   },
   {
-    name: "setpoint",
+    name: "setpoint[3]",
     array_index: 3,
     blackbox_field: BlackboxField.SETPOINT,
-    advance: 1,
     signed: true,
   },
 
-  //"vbatLatest",
-  //"amperageLatest",
-  //"rssi",
+  // Betaflight's units: 0.01 V and 0.01 A.
+  {
+    name: "vbatLatest",
+    array_index: 0,
+    blackbox_field: BlackboxField.BATTERY,
+    signed: false,
+  },
+  {
+    name: "amperageLatest",
+    array_index: 1,
+    blackbox_field: BlackboxField.BATTERY,
+    signed: true,
+  },
 
   {
-    name: "accRaw",
+    name: "accRaw[0]",
     array_index: 0,
     blackbox_field: BlackboxField.ACCEL_RAW,
-    advance: 0,
     signed: true,
   },
   {
-    name: "accRaw",
+    name: "accRaw[1]",
     array_index: 1,
     blackbox_field: BlackboxField.ACCEL_RAW,
-    advance: 0,
     signed: true,
   },
   {
-    name: "accRaw",
+    name: "accRaw[2]",
     array_index: 2,
     blackbox_field: BlackboxField.ACCEL_RAW,
-    advance: 1,
     signed: true,
     convert: convertOffset(1000),
   },
 
   {
-    name: "accSmooth",
+    name: "accSmooth[0]",
     array_index: 0,
     blackbox_field: BlackboxField.ACCEL_FILTER,
-    advance: 0,
     signed: true,
   },
   {
-    name: "accSmooth",
+    name: "accSmooth[1]",
     array_index: 1,
     blackbox_field: BlackboxField.ACCEL_FILTER,
-    advance: 0,
     signed: true,
   },
   {
-    name: "accSmooth",
+    name: "accSmooth[2]",
     array_index: 2,
     blackbox_field: BlackboxField.ACCEL_FILTER,
-    advance: 1,
     signed: true,
     convert: convertOffset(1000),
   },
 
   {
-    name: "gyroRaw",
+    name: "gyroRaw[0]",
     array_index: 0,
     blackbox_field: BlackboxField.GYRO_RAW,
-    advance: 0,
     signed: true,
     convert: convertToDeg(1),
   },
   {
-    name: "gyroRaw",
+    name: "gyroRaw[1]",
     array_index: 1,
     blackbox_field: BlackboxField.GYRO_RAW,
-    advance: 0,
     signed: true,
     convert: convertToDeg(1),
   },
   {
-    name: "gyroRaw",
+    name: "gyroRaw[2]",
     array_index: 2,
     blackbox_field: BlackboxField.GYRO_RAW,
-    advance: 1,
     signed: true,
     convert: convertToDeg(-1),
   },
 
   {
-    name: "gyroADC",
+    name: "gyroADC[0]",
     array_index: 0,
     blackbox_field: BlackboxField.GYRO_FILTER,
-    advance: 0,
     signed: true,
     convert: convertToDeg(1),
   },
   {
-    name: "gyroADC",
+    name: "gyroADC[1]",
     array_index: 1,
     blackbox_field: BlackboxField.GYRO_FILTER,
-    advance: 0,
     signed: true,
     convert: convertToDeg(1),
   },
   {
-    name: "gyroADC",
+    name: "gyroADC[2]",
     array_index: 2,
     blackbox_field: BlackboxField.GYRO_FILTER,
-    advance: 1,
     signed: true,
     convert: convertToDeg(-1),
   },
 
   // One entry per output; the writer keeps those its log carries.
   ...Array.from({ length: BLACKBOX_OUTPUT_MAX }, (_, i) => ({
-    name: "output",
+    name: `output[${i}]`,
     array_index: i,
     blackbox_field: BlackboxField.OUTPUT,
-    advance: 0,
     signed: true,
   })),
 
   {
     name: "cpuload",
     blackbox_field: BlackboxField.CPU_LOAD,
-    advance: 1,
     signed: false,
   },
 
   {
     name: "GPS_coord[0]",
     array_index: 0,
-    blackbox_field: BlackboxField.GPS_COORD,
-    advance: 0,
+    blackbox_field: BlackboxField.POSITION,
     signed: true,
   },
   {
     name: "GPS_coord[1]",
     array_index: 1,
-    blackbox_field: BlackboxField.GPS_COORD,
-    advance: 1,
+    blackbox_field: BlackboxField.POSITION,
     signed: true,
   },
   {
     name: "GPS_home[0]",
     array_index: 0,
     blackbox_field: BlackboxField.GPS_HOME,
-    advance: 0,
     signed: true,
   },
   {
     name: "GPS_home[1]",
     array_index: 1,
     blackbox_field: BlackboxField.GPS_HOME,
-    advance: 1,
     signed: true,
   },
   {
     name: "BaroAlt",
     blackbox_field: BlackboxField.ALTITUDE,
-    advance: 1,
     signed: true,
     convert: (value) => value * 10,
   },
@@ -342,28 +314,24 @@ export const DefaultFields: FieldDefinition[] = [
     name: "debug[0]",
     array_index: 0,
     blackbox_field: BlackboxField.DEBUG,
-    advance: 0,
     signed: true,
   },
   {
     name: "debug[1]",
     array_index: 1,
     blackbox_field: BlackboxField.DEBUG,
-    advance: 0,
     signed: true,
   },
   {
     name: "debug[2]",
     array_index: 2,
     blackbox_field: BlackboxField.DEBUG,
-    advance: 0,
     signed: true,
   },
   {
     name: "debug[3]",
     array_index: 3,
     blackbox_field: BlackboxField.DEBUG,
-    advance: 1,
     signed: true,
   },
 ];
@@ -371,7 +339,7 @@ export const DefaultFields: FieldDefinition[] = [
 export class Blackbox {
   private buffer = new ArrayWriter();
 
-  private defs: FieldDefinition[];
+  private defs: (FieldDefinition & { entry_index: number })[];
   private fieldflags: number;
 
   // outputCount is the length of the log's output field: 8 before firmware
@@ -382,15 +350,21 @@ export class Blackbox {
     outputCount = 8,
   ) {
     this.fieldflags = transformBlackboxFieldFlags(file.field_flags);
+    // An entry holds the enabled fields in field order, so a field sits
+    // behind the enabled ones below it.
+    const enabledBelow = (field: BlackboxField) => {
+      let count = 0;
+      for (let bit = 0; bit < field; bit++) {
+        if (this.fieldflags & (1 << bit)) count++;
+      }
+      return count;
+    };
     this.defs = DefaultFields.filter(
       (d) =>
-        d.blackbox_field !== BlackboxField.OUTPUT ||
-        d.array_index! < outputCount,
-    ).map((d) =>
-      d.blackbox_field === BlackboxField.OUTPUT
-        ? { ...d, advance: d.array_index === outputCount - 1 ? 1 : 0 }
-        : d,
-    );
+        this.fieldflags & (1 << d.blackbox_field) &&
+        (d.blackbox_field !== BlackboxField.OUTPUT ||
+          d.array_index! < outputCount),
+    ).map((d) => ({ ...d, entry_index: enabledBelow(d.blackbox_field) }));
   }
 
   public writeHeaders(profile: profile_t) {
@@ -525,11 +499,7 @@ export class Blackbox {
     this.writeHeaderRaw("P interval", "1/" + this.file.blackbox_rate);
 
     this.writeHeaderJoin("Field I name", (d: FieldDefinition) => {
-      let name = d.name;
-      if (d.array_index != undefined) {
-        name += "[" + d.array_index + "]";
-      }
-      return name;
+      return d.name;
     });
 
     this.writeHeaderJoin("Field I signed", (d: FieldDefinition) => {
@@ -566,34 +536,23 @@ export class Blackbox {
     }
 
     this.buffer.writeUint8("I".charCodeAt(0));
-
-    let bit = 1;
-    let index = 0;
     for (const d of this.defs) {
-      const test = bit & this.fieldflags;
-      if (test & (1 << d.blackbox_field)) {
-        let v = val[index];
-        if (v != undefined) {
-          if (d.array_index != undefined) {
-            v = v[d.array_index];
-          }
-          if (d.convert) {
-            v = d.convert(v, this.scale);
-          }
-          if (d.signed) {
-            this.writeSigned(v);
-          } else {
-            this.writeUnsigned(v);
-          }
-        } else {
-          Log.warn("blackbox", "skipping blackbox entry");
-        }
-        // Adjust index only if field was written and field descriptor says we should
-        index += d.advance;
+      let v = val[d.entry_index];
+      if (v == undefined) {
+        Log.warn("blackbox", "skipping blackbox entry");
+        continue;
       }
-
-      // Adjust bit flag only if field descriptor says to
-      bit <<= d.advance;
+      if (d.array_index != undefined) {
+        v = v[d.array_index];
+      }
+      if (d.convert) {
+        v = d.convert(v, this.scale);
+      }
+      if (d.signed) {
+        this.writeSigned(v);
+      } else {
+        this.writeUnsigned(v);
+      }
     }
   }
 
@@ -607,21 +566,7 @@ export class Blackbox {
   }
 
   private writeHeaderJoin(key: string, fn: (d: FieldDefinition) => string) {
-    let val = "";
-
-    let bit = 1 << 0;
-    let num_emitted = 0;
-    for (const d of this.defs) {
-      const test = bit & this.fieldflags;
-      if (test & (1 << d.blackbox_field)) {
-        if (num_emitted++ != 0) {
-          val += ",";
-        }
-        val += fn(d);
-      }
-      bit <<= d.advance;
-    }
-
+    const val = this.defs.map(fn).join(",");
     return this.writeHeaderRaw(key, val);
   }
 
