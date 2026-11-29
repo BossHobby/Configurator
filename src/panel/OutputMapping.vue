@@ -110,6 +110,23 @@
                   @update:model-value="onProtocolChange(mapping.output, $event)"
                 ></UiSelect>
               </div>
+              <div v-if="hasCenter(mapping)" class="min-w-0 center-column">
+                <label class="form-label" :for="'output-center-' + index"
+                  >Center µs
+                  <tooltip
+                    text="Servo pulse the mixes move around, or the fixed pulse without mixes. Applied after invert and kept while disarmed; wing autotrim adjusts it."
+                /></label>
+                <input
+                  :id="'output-center-' + index"
+                  class="form-input"
+                  type="number"
+                  step="1"
+                  min="1000"
+                  max="2000"
+                  :value="centerUs(mapping.output)"
+                  @change="setCenterUs(mapping.output, $event)"
+                />
+              </div>
             </div>
             <div class="output-actions">
               <div
@@ -139,28 +156,32 @@
             </div>
           </div>
           <div class="min-w-0">
-            <span class="form-label mb-2">Mixes</span>
+            <span class="form-label mb-2"
+              >Mixes
+              <tooltip
+                text="Weights are in percent. Fixed holds the output at its center without mixing."
+            /></span>
             <div
-              v-for="(rule, ruleIndex) in mapping.rules"
-              :key="'output-rule-' + index + '-' + ruleIndex"
+              v-for="rule in mapping.rules"
+              :key="ruleKey(rule)"
               class="mix-fields"
             >
-              <div v-if="usesWeightedSource(rule)" class="min-w-0">
+              <div class="min-w-0">
                 <input
                   class="form-input"
                   type="number"
                   step="1"
                   min="-100"
                   max="100"
-                  :value="rule.weight ?? 100"
-                  @input="setRuleWeight(rule, $event)"
+                  :value="rule.weight"
+                  @change="setRuleWeight(rule, $event)"
                 />
               </div>
               <div class="min-w-0">
                 <UiSelect
                   :model-value="rule.source"
                   class="w-full"
-                  :options="mixSourceOptions"
+                  :options="sourceOptionsFor(mapping, rule)"
                   @update:model-value="
                     setMixerRuleSource(mapping, rule, $event)
                   "
@@ -177,7 +198,7 @@
                 <button
                   class="form-button text-xs"
                   type="button"
-                  @click="removeMixerRule(mapping, rule)"
+                  @click="removeMixerRule(rule)"
                 >
                   Remove
                 </button>
@@ -185,10 +206,10 @@
             </div>
             <UiSelect
               v-if="mapping.rules.length === 0"
-              :model-value="mapping.rule.source"
+              :model-value="hasFixed(mapping.output) ? fixedSource : noneSource"
               class="w-full"
-              :options="mixSourceOptions"
-              @update:model-value="setMappingSource(mapping, $event)"
+              :options="sourceOptionsWithFixed(mapping.output)"
+              @update:model-value="addSource(mapping, $event)"
             ></UiSelect>
             <button
               v-if="mapping.rules.length > 0"
@@ -315,12 +336,33 @@
 
 <script lang="ts">
 import Panel from "@/components/ui/Panel.vue";
-import { defineComponent } from "vue";
+import { defineComponent, toRaw } from "vue";
 import { useConstantStore } from "@/store/constants";
 import { useInfoStore } from "@/store/info";
 import { mergeFixedMotorMixer, useProfileStore } from "@/store/profile";
 import { useTargetStore } from "@/store/target";
 import { output_protocol_t, output_source_t } from "@/store/types";
+
+function sameMixerRules(a, b) {
+  const key = (rule) =>
+    [rule.output_index, rule.source, rule.source_index, rule.weight].join(",");
+  const keys = b.map(key).sort();
+  return (
+    a.length === b.length &&
+    a
+      .map(key)
+      .sort()
+      .every((k, i) => k === keys[i])
+  );
+}
+
+// Fixed is an output without mixer rules, which holds a PWM output at its
+// center; it uses a value outside output_source_t.
+const FIXED_SOURCE = -1;
+
+// Stable row keys for mixer rules, which have no id of their own.
+const ruleKeys = new WeakMap<object, number>();
+let nextRuleKey = 0;
 
 export default defineComponent({
   name: "OutputMapping",
@@ -347,34 +389,19 @@ export default defineComponent({
     };
   },
   computed: {
+    // Rules point at profile.outputs slots, so the cards follow slot order.
     mappedOutputs() {
-      const sources = this.sourceOptions.map((option) => option.value);
-      const rules = this.profile.mixer.filter((rule) =>
-        sources.includes(rule.source),
-      );
-
       return this.profile.outputs
-        .map((output, outputIndex) => {
-          if (!this.isOutputConfigured(output)) {
-            return null;
-          }
-          const outputRules = rules.filter(
-            (rule) => rule.output_index === outputIndex,
-          );
-          return {
-            rule:
-              outputRules[0] ||
-              this.newMixerRule({
-                output_index: outputIndex,
-                source: output_source_t.OUTPUT_SOURCE_NONE,
-              }),
-            rules: outputRules,
-            output,
-            outputIndex,
-            placeholder: outputRules.length === 0,
-          };
-        })
-        .filter(Boolean);
+        .map((output, outputIndex) => ({
+          output,
+          outputIndex,
+          rules: this.profile.mixer.filter(
+            (rule) =>
+              rule.output_index === outputIndex &&
+              rule.source !== output_source_t.OUTPUT_SOURCE_NONE,
+          ),
+        }))
+        .filter((mapping) => this.isOutputConfigured(mapping.output));
     },
     motorOutputRows() {
       return this.motorOutputSources.map((row) => ({
@@ -544,6 +571,12 @@ export default defineComponent({
     rxSource() {
       return output_source_t.OUTPUT_SOURCE_RX_CHANNEL;
     },
+    noneSource() {
+      return output_source_t.OUTPUT_SOURCE_NONE;
+    },
+    fixedSource() {
+      return FIXED_SOURCE;
+    },
     mixSourceOptions() {
       return this.sourceOptions.filter(
         (option) => option.value !== output_source_t.OUTPUT_SOURCE_NONE,
@@ -575,10 +608,11 @@ export default defineComponent({
       this.motorOutputSources.forEach((row) => {
         this.fixedMotorOutput(row.motor - 1);
       });
-      this.profile.mixer = mergeFixedMotorMixer(
-        this.profile.mixer,
-        this.propsOut,
-      );
+      // Assigning marks the profile for apply, so only write a changed mixer.
+      const mixer = mergeFixedMotorMixer(this.profile.mixer, this.propsOut);
+      if (!sameMixerRules(mixer, this.profile.mixer)) {
+        this.profile.mixer = mixer;
+      }
     } else {
       this.profile.outputs.forEach((output) => this.normalizeOutput(output));
     }
@@ -599,31 +633,73 @@ export default defineComponent({
           !used.has(option.value),
       );
     },
+    // New outputs go after the last configured slot; disabled slots and
+    // rules left past it are dropped so the new output starts without mixes.
     addMapping() {
       const available = this.outputOptionsFor()[0];
       if (!available) return;
-      const fallbackIndex = Array.from(
-        { length: this.profile.outputs.length + 1 },
-        (_, i) => i,
-      ).find((index) => !this.isOutputConfigured(this.profile.outputs[index]));
-      this.profile.outputs[fallbackIndex] = this.newOutput(available.value);
+      const index = this.profile.outputs.reduce(
+        (end, output, i) => (this.isOutputConfigured(output) ? i + 1 : end),
+        0,
+      );
+      this.profile.mixer = this.profile.mixer.filter(
+        (rule) => rule.output_index < index,
+      );
+      this.profile.outputs = [
+        ...this.profile.outputs.slice(0, index),
+        this.newOutput(available.value),
+      ];
     },
     addMixerRuleToOutput(mapping) {
       const usedSources = mapping.rules.map((rule) => rule.source);
       const source =
-        this.sourceOptions.find(
-          (option) =>
-            option.value !== output_source_t.OUTPUT_SOURCE_NONE &&
-            !usedSources.includes(option.value),
+        this.mixSourceOptions.find(
+          (option) => !usedSources.includes(option.value),
         )?.value ?? this.rxSource;
-      const rule = this.newMixerRule({
-        output_index: mapping.outputIndex,
-        source,
-      });
-      this.profile.mixer.push(rule);
-      mapping.rules.push(rule);
-      mapping.rule = mapping.rules[0];
-      mapping.placeholder = false;
+      this.addMixerRule(mapping, source);
+    },
+    addMixerRule(mapping, source) {
+      this.profile.mixer.push(
+        this.newMixerRule({
+          output_index: mapping.outputIndex,
+          source,
+        }),
+      );
+      this.clearHiddenCenter(mapping.output, mapping.outputIndex);
+    },
+    addSource(mapping, source) {
+      if (source !== FIXED_SOURCE) {
+        this.addMixerRule(mapping, source);
+      }
+    },
+    hasFixed(output) {
+      return output.protocol === output_protocol_t.OUTPUT_PROTOCOL_PWM;
+    },
+    sourceOptionsWithFixed(output) {
+      return this.hasFixed(output)
+        ? [...this.mixSourceOptions, { value: FIXED_SOURCE, text: "Fixed" }]
+        : this.mixSourceOptions;
+    },
+    // PWM maps -1..+1 to 1000..2000 µs and trim is in thousandths of that
+    // range, so one trim step is 0.5 µs; the field shows whole µs.
+    centerUs(output) {
+      return Math.round(1500 + (output.trim ?? 0) / 2);
+    },
+    setCenterUs(output, event) {
+      const target = event.target as HTMLInputElement;
+      const us = Number(target.value);
+      if (target.value.trim() !== "" && Number.isFinite(us)) {
+        const trim = Math.round(us - 1500) * 2;
+        output.trim = Math.min(Math.max(trim, -1000), 1000);
+      }
+      target.value = String(this.centerUs(output));
+    },
+    ruleKey(rule) {
+      const raw = toRaw(rule);
+      if (!ruleKeys.has(raw)) {
+        ruleKeys.set(raw, nextRuleKey++);
+      }
+      return ruleKeys.get(raw);
     },
     newMixerRule(overrides = {}) {
       return {
@@ -698,12 +774,12 @@ export default defineComponent({
     motorOutput(motorIndex) {
       return this.profile.has_legacy_motor_outputs
         ? this.legacyMotorOutput(motorIndex)
-        : this.fixedMotorOutput(motorIndex);
+        : this.profile.outputs[motorIndex];
     },
     motorTargetOutput(motorIndex) {
       return this.profile.has_legacy_motor_outputs
         ? this.legacyMotorPins()[motorIndex]
-        : this.fixedMotorOutput(motorIndex).target_output;
+        : this.profile.outputs[motorIndex]?.target_output;
     },
     motorTargetOutputLabel(motorIndex) {
       const targetOutput = this.motorTargetOutput(motorIndex);
@@ -727,13 +803,43 @@ export default defineComponent({
         output.invert = 0;
       }
     },
+    // Throttle PWM outputs stop at their low end, so only surfaces have a center.
+    hasCenter(mapping) {
+      return (
+        mapping.output.protocol === output_protocol_t.OUTPUT_PROTOCOL_PWM &&
+        !this.outputHasThrottle(mapping.outputIndex)
+      );
+    },
+    outputHasThrottle(outputIndex) {
+      return this.profile.mixer.some(
+        (rule) =>
+          rule.output_index === outputIndex &&
+          rule.source === output_source_t.OUTPUT_SOURCE_THROTTLE,
+      );
+    },
+    // The firmware still applies trim to a throttle output, so it may not
+    // stay set once the field is hidden.
+    clearHiddenCenter(output, outputIndex) {
+      if (this.outputHasThrottle(outputIndex)) {
+        output.trim = 0;
+      }
+    },
     onProtocolChange(output, protocol) {
       output.protocol = protocol;
       this.normalizeOutput(output);
+      if (output.protocol !== output_protocol_t.OUTPUT_PROTOCOL_PWM) {
+        output.trim = 0;
+      }
     },
+    // Applied on change, not per keystroke, so a lone "-" or a cleared field
+    // is not written back as 0 while typing. Weights are int8 percent.
     setRuleWeight(rule, event) {
       const target = event.target as HTMLInputElement;
-      rule.weight = Math.round(Number(target.value || 0));
+      const weight = Number(target.value);
+      if (target.value.trim() !== "" && Number.isFinite(weight)) {
+        rule.weight = Math.min(Math.max(Math.round(weight), -100), 100);
+      }
+      target.value = String(rule.weight);
     },
     protocolOptionsForOutput(output) {
       return [
@@ -763,57 +869,53 @@ export default defineComponent({
           : []),
       ];
     },
+    // Removing a slot shifts the later outputs down, so their rules follow.
     removeMapping(mapping) {
-      this.profile.mixer = this.profile.mixer.filter(
-        (rule) => rule.output_index !== mapping.outputIndex,
+      const removed = mapping.outputIndex;
+      const mixer = this.profile.mixer.filter(
+        (rule) => rule.output_index !== removed,
       );
-      Object.assign(mapping.output, {
-        target_output: 0,
-        protocol: output_protocol_t.OUTPUT_PROTOCOL_NONE,
-        invert: 0,
-        trim: 0,
-        min: 0,
-        max: 0,
-      });
-    },
-    removeMixerRule(mapping, rule) {
-      this.profile.mixer = this.profile.mixer.filter((r) => r !== rule);
-      mapping.rules = mapping.rules.filter((r) => r !== rule);
-      if (mapping.rules.length > 0) {
-        mapping.rule = mapping.rules[0];
-        return;
-      }
-      mapping.rule = this.newMixerRule({
-        output_index: mapping.outputIndex,
-        source: output_source_t.OUTPUT_SOURCE_NONE,
-      });
-      mapping.placeholder = true;
-    },
-    setMappingSource(mapping, source) {
-      if (mapping.placeholder) {
-        if (source === output_source_t.OUTPUT_SOURCE_NONE) {
-          return;
+      mixer.forEach((rule) => {
+        if (rule.output_index > removed) {
+          rule.output_index--;
         }
-        const rule = this.newMixerRule({
-          output_index: mapping.outputIndex,
-          source,
-        });
-        this.profile.mixer.push(rule);
-        mapping.rule = rule;
-        mapping.placeholder = false;
-        return;
-      }
-      mapping.rule.source = source;
+      });
+      this.profile.mixer = mixer;
+      this.profile.outputs = this.profile.outputs.filter(
+        (_, index) => index !== removed,
+      );
+    },
+    removeMixerRule(rule) {
+      this.profile.mixer = this.profile.mixer.filter((r) => r !== rule);
     },
     setMixerRuleSource(mapping, rule, source) {
-      if (source === output_source_t.OUTPUT_SOURCE_NONE) {
-        this.removeMixerRule(mapping, rule);
+      if (source === FIXED_SOURCE) {
+        this.profile.mixer = this.profile.mixer.filter(
+          (r) => r.output_index !== mapping.outputIndex,
+        );
         return;
       }
       rule.source = source;
       if (rule.source !== this.rxSource) {
         rule.source_index = 0;
       }
+      this.clearHiddenCenter(mapping.output, mapping.outputIndex);
+    },
+    // A rule from a source this vehicle does not drive stays visible so it can
+    // be changed or removed.
+    sourceOptionsFor(mapping, rule) {
+      const options = this.sourceOptionsWithFixed(mapping.output);
+      if (options.some((option) => option.value === rule.source)) {
+        return options;
+      }
+      const name = (output_source_t[rule.source] ?? `Source ${rule.source}`)
+        .replace("OUTPUT_SOURCE_", "")
+        .toLowerCase()
+        .replace(
+          /(^|_)(\w)/g,
+          (_, sep, c) => (sep ? " " : "") + c.toUpperCase(),
+        );
+      return [{ value: rule.source, text: `${name} (unused)` }, ...options];
     },
     setMotorOutput(row, targetOutput) {
       if (this.profile.has_legacy_motor_outputs) {
@@ -825,14 +927,8 @@ export default defineComponent({
       row.output.target_output = targetOutput;
       this.fixedMotorOutput(row.motor - 1);
     },
-    usesSourceIndex(output) {
-      return output.source === this.rxSource;
-    },
-    usesWeightedSource(rule) {
-      return (
-        rule.source !== output_source_t.OUTPUT_SOURCE_NONE &&
-        rule.source !== this.rxSource
-      );
+    usesSourceIndex(rule) {
+      return rule.source === this.rxSource;
     },
   },
 });
@@ -857,10 +953,17 @@ export default defineComponent({
 }
 
 .output-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
   gap: 1rem;
   margin-bottom: 0.75rem;
+}
+
+.output-fields > div {
+  flex: 1 1 0;
+}
+
+.output-fields > .center-column {
+  flex: 0 0 6rem;
 }
 
 .output-actions {
