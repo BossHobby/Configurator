@@ -198,6 +198,57 @@ const DJI_GUIDES_KEY = "osd-dji-guides";
 interface ElementOption {
   label: string;
   text: string;
+  // Cells from the drawing's top left to the element position, for elements
+  // drawn around their position; rows are separated by newlines.
+  origin?: Coord2D;
+}
+
+const VOLTS_SOURCES: ElementOption[] = [
+  { label: "Cell", text: " 4.2\x06" },
+  { label: "Cell, sag compensated", text: " 4.2\x70" },
+  { label: "Pack", text: "16.8\x06" },
+  { label: "Pack, sag compensated", text: "16.8\x70" },
+];
+
+const COORDINATES_ROWS = "\x89  47.1234567\n\x98   8.7654321";
+
+// The horizon draws 9 rows and 9 columns around its position, 15 on HD;
+// sidebars stand 7 columns out over 7 rows, 12 on HD. A stepped line carries
+// its pitch beside an end where it fits; the altitude tape marks a navigation
+// target.
+function horizonPreview(
+  hd: boolean,
+  sidebars: boolean,
+  steps = false,
+): { text: string; origin: { x: number; y: number } } {
+  const half = hd ? 7 : 4;
+  // SD's sidebars leave no room for it.
+  const label = steps && (hd || !sidebars) ? "20" : "";
+  const bars = "\x84".repeat(2 * half + 1);
+  if (!sidebars) {
+    return {
+      text: ["", "", "", "", bars + label, "", "", "", ""].join("\n"),
+      origin: { x: half, y: 4 },
+    };
+  }
+  const offset = hd ? 12 : 7;
+  const inner = " ".repeat(2 * offset - 1);
+  const gap = " ".repeat(offset - half - 2);
+  const side = "\x13" + inner + "\x13";
+  return {
+    text: [
+      "",
+      side,
+      "\x13" + inner + "\x6c",
+      side,
+      "\x13\x03" + gap + bars + (label + gap).slice(0, gap.length) + "\x02\x13",
+      side,
+      side,
+      side,
+      "",
+    ].join("\n"),
+    origin: { x: offset, y: 4 },
+  };
 }
 
 // Element options and units are stored from profile 0.3.0; option order
@@ -245,6 +296,7 @@ export default defineComponent({
       drag: {
         element: -1,
         colOffset: 0,
+        rowOffset: 0,
         coord: { x: 0, y: 0 } as Coord2D,
       },
     };
@@ -354,6 +406,7 @@ export default defineComponent({
         name: string;
         enabled: boolean;
         text: string;
+        origin?: Coord2D;
         options?: ElementOption[];
       }[] = [
         { name: "CALLSIGN", enabled: true, text: this.callsign },
@@ -364,12 +417,13 @@ export default defineComponent({
           name: "VOLTS",
           enabled: true,
           text: " 4.2\x06",
-          options: [
-            { label: "Cell", text: " 4.2\x06" },
-            { label: "Cell, sag compensated", text: " 4.2\x70" },
-            { label: "Pack", text: "16.8\x06" },
-            { label: "Pack, sag compensated", text: "16.8\x70" },
-          ],
+          // The gauge options follow the four sources in the same order.
+          options: VOLTS_SOURCES.concat(
+            VOLTS_SOURCES.map((o) => ({
+              label: o.label + ", with battery gauge",
+              text: "\x92" + o.text,
+            })),
+          ),
         });
       } else {
         elements.push(
@@ -391,7 +445,11 @@ export default defineComponent({
           : { name: "GYRO TEMP", enabled: true, text: "  40\x0e" },
         { name: "FLIGHT MODE", enabled: true, text: "   ACRO   " },
         { name: "RSSI", enabled: true, text: "\x7b  90" },
-        { name: "STOPWATCH", enabled: true, text: "01:20" },
+        {
+          name: "STOPWATCH",
+          enabled: true,
+          text: options ? "\x9c01:20" : "01:20",
+        },
         {
           name: "SYSTEM STATUS",
           enabled: true,
@@ -413,6 +471,12 @@ export default defineComponent({
           name: "CURRENT DRAWN",
           enabled: true,
           text: "0.00\x07",
+          ...(options && {
+            options: [
+              { label: "mAh", text: " 650\x07" },
+              { label: "Wh", text: "9.50WH" },
+            ],
+          }),
         });
       }
       if (this.profile.profileVersionGt("0.2.6")) {
@@ -432,8 +496,8 @@ export default defineComponent({
       );
       elements.push({
         name: "INCLINOMETER",
-        enabled: this.info.is_rover,
-        text: "R 12P 18",
+        enabled: true,
+        text: options ? "\x14  12\x15  18" : "R 12P 18",
       });
       if (this.profile.profileVersionGt("0.2.7")) {
         elements.push({
@@ -483,6 +547,60 @@ export default defineComponent({
           },
           { name: "RSSI DBM", enabled: true, text: "\x01 98" },
           { name: "SNR", enabled: true, text: "\x01 -7" },
+          {
+            name: "HORIZON",
+            enabled: true,
+            ...horizonPreview(this.is_hd, false),
+            options: [
+              { label: "Horizon", ...horizonPreview(this.is_hd, false) },
+              {
+                label: "Horizon with sidebars",
+                ...horizonPreview(this.is_hd, true, false),
+              },
+              {
+                label: "Pitch steps",
+                ...horizonPreview(this.is_hd, false, true),
+              },
+              {
+                label: "Pitch steps with sidebars",
+                ...horizonPreview(this.is_hd, true, true),
+              },
+            ],
+          },
+          {
+            name: "HEADING",
+            enabled: true,
+            text: "\x64087",
+            options: [
+              { label: "Degrees", text: "\x64087" },
+              {
+                label: "Compass bar",
+                text: "\x18\x1d\x1c\x1d\x1a\x1d\x1c\x1d\x19",
+              },
+            ],
+          },
+          {
+            name: "DISTANCE FLOWN",
+            enabled: true,
+            text: unit("\x71  4.2\x7d", "\x71  2.6\x7e"),
+          },
+          {
+            name: "EFFICIENCY",
+            enabled: true,
+            text: unit(" 310\x07/\x7d", " 499\x07/\x7e"),
+          },
+          {
+            name: "GPS COORDINATES",
+            enabled: true,
+            text: COORDINATES_ROWS,
+            options: [
+              { label: "Two rows", text: COORDINATES_ROWS },
+              {
+                label: "One line",
+                text: COORDINATES_ROWS.replace("\n", " "),
+              },
+            ],
+          },
         );
       }
       return elements;
@@ -499,6 +617,8 @@ export default defineComponent({
             index: i,
             ...element,
             text: element.options?.[option]?.text ?? element.text,
+            origin: element.options?.[option]?.origin ??
+              element.origin ?? { x: 0, y: 0 },
             option,
             active: OSD.elementDecode(el, "active"),
             invert: OSD.elementDecode(el, "invert"),
@@ -626,14 +746,21 @@ export default defineComponent({
         y: OSD.CHAR_HEIGHT - 2 + (coord.y - 1) * OSD.CHAR_HEIGHT,
       };
     },
-    normalizeCoords(coord: Coord2D, colOffset: number = 0): Coord2D {
+    // The dragged element's position, keeping the grabbed point under the mouse.
+    dragPosition(mouse: Coord2D): Coord2D {
       return {
         x: Math.min(
-          Math.max(Math.floor((coord.x - colOffset) / OSD.CHAR_WIDTH), 0),
+          Math.max(
+            Math.floor((mouse.x - this.drag.colOffset) / OSD.CHAR_WIDTH),
+            0,
+          ),
           this.limits.width - 1,
         ),
         y: Math.min(
-          Math.max(Math.floor(coord.y / OSD.CHAR_HEIGHT), 0),
+          Math.max(
+            Math.floor(mouse.y / OSD.CHAR_HEIGHT) - this.drag.rowOffset,
+            0,
+          ),
           this.limits.height - 1,
         ),
       };
@@ -647,12 +774,11 @@ export default defineComponent({
       const el = this.findElement(mouse);
       if (el != null) {
         this.selectedIndex = el.index;
-        const coord = this.translateElemement(el.pos);
-        const colOffset = mouse.x - coord.x;
         this.drag = {
           element: el.index,
-          colOffset,
-          coord: this.normalizeCoords(mouse, colOffset),
+          colOffset: mouse.x - el.pos.x * OSD.CHAR_WIDTH,
+          rowOffset: Math.floor(mouse.y / OSD.CHAR_HEIGHT) - el.pos.y,
+          coord: { ...el.pos },
         };
         this.canvas.style.cursor = "grab";
       }
@@ -670,7 +796,7 @@ export default defineComponent({
 
       this.drag = {
         ...this.drag,
-        coord: this.normalizeCoords(mouse, this.drag.colOffset),
+        coord: this.dragPosition(mouse),
       };
     },
     drag_drop(evt: MouseEvent) {
@@ -682,7 +808,7 @@ export default defineComponent({
         return;
       }
 
-      const coord = this.normalizeCoords(mouse, this.drag.colOffset);
+      const coord = this.dragPosition(mouse);
       this.osd_set(
         this.drag.element,
         this.is_hd ? "pos_hd_x" : "pos_sd_x",
@@ -697,6 +823,7 @@ export default defineComponent({
       this.drag = {
         element: -1,
         colOffset: 0,
+        rowOffset: 0,
         coord: { x: 0, y: 0 } as Coord2D,
       };
     },
@@ -727,6 +854,37 @@ export default defineComponent({
       text: string,
       inverted: boolean,
     ) {
+      const lines = text.split("\n");
+      let length = 0;
+      for (const [row, line] of lines.entries()) {
+        length = Math.max(
+          length,
+          this.draw_canvas_line(ctx, coord, row, line, inverted),
+        );
+      }
+
+      // Element outline on the always-dark OSD canvas.
+      ctx.strokeStyle = "#526563";
+      ctx.lineWidth = 1;
+      roundRect(
+        ctx,
+        coord.x + 0.5,
+        coord.y + 0.5,
+        length * OSD.CHAR_WIDTH,
+        lines.length * OSD.CHAR_HEIGHT,
+        1.5,
+      );
+      ctx.stroke();
+    },
+    // Draw one row of an element and return its length. Spaces are left
+    // undrawn so a multi-row element does not cover the elements under it.
+    draw_canvas_line(
+      ctx: CanvasRenderingContext2D,
+      coord: Coord2D,
+      row: number,
+      text: string,
+      inverted: boolean,
+    ): number {
       let length = 0;
       for (let i = 0; i < text.length; i++) {
         const char = text.charCodeAt(i);
@@ -747,7 +905,7 @@ export default defineComponent({
             : this.osd.font_bitmap;
         }
 
-        if (bitmap) {
+        if (bitmap && char != 0x20) {
           ctx.drawImage(
             bitmap,
             charX,
@@ -755,7 +913,7 @@ export default defineComponent({
             OSD.CHAR_WIDTH,
             OSD.CHAR_HEIGHT,
             coord.x + i * OSD.CHAR_WIDTH,
-            coord.y,
+            coord.y + row * OSD.CHAR_HEIGHT,
             OSD.CHAR_WIDTH,
             OSD.CHAR_HEIGHT,
           );
@@ -763,19 +921,14 @@ export default defineComponent({
 
         length++;
       }
-
-      // Element outline on the always-dark OSD canvas.
-      ctx.strokeStyle = "#526563";
-      ctx.lineWidth = 1;
-      roundRect(
-        ctx,
-        coord.x + 0.5,
-        coord.y + 0.5,
-        length * OSD.CHAR_WIDTH,
-        OSD.CHAR_HEIGHT,
-        1.5,
-      );
-      ctx.stroke();
+      return length;
+    },
+    // The canvas coordinate of an element's top left corner.
+    elementCorner(el: { pos: Coord2D; origin: Coord2D }, pos = el.pos) {
+      return this.translateElemement({
+        x: pos.x - el.origin.x,
+        y: pos.y - el.origin.y,
+      });
     },
     draw_dji_guides(ctx: CanvasRenderingContext2D) {
       const width = this.screen.width * OSD.CHAR_WIDTH;
@@ -827,7 +980,7 @@ export default defineComponent({
 
         this.draw_canvas_text(
           ctx,
-          this.translateElemement(pos),
+          this.elementCorner(el, pos),
           el.text,
           el.invert == 1,
         );
@@ -839,15 +992,21 @@ export default defineComponent({
           continue;
         }
 
-        const coord = this.translateElemement(el.pos);
-        if (mouse.y < coord.y || mouse.y > coord.y + OSD.CHAR_HEIGHT) {
+        const coord = this.elementCorner(el);
+        const lines = el.text.split("\n");
+        if (
+          mouse.y < coord.y ||
+          mouse.y > coord.y + lines.length * OSD.CHAR_HEIGHT
+        ) {
           continue;
         }
 
-        let length = el.text.indexOf("\0");
-        if (length == -1) {
-          length = el.text.length;
-        }
+        const length = Math.max(
+          ...lines.map((line) => {
+            const end = line.indexOf("\0");
+            return end == -1 ? line.length : end;
+          }),
+        );
         if (mouse.x < coord.x || mouse.x > coord.x + length * OSD.CHAR_WIDTH) {
           continue;
         }
