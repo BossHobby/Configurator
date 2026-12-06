@@ -41,7 +41,12 @@ export class TileCache {
 
   constructor(
     store: Promise<TileStore | undefined>,
-    fetcher: typeof fetch = (...args) => fetch(...args),
+    // This cache keeps the tiles, so the browser's HTTP cache is bypassed.
+    // It can hold a copy fetched without an Origin header, which S3 serves
+    // without a CORS header or Vary: a later CORS fetch of that tile then
+    // fails, as the terrain tiles did in the desktop app.
+    fetcher: typeof fetch = (input, init) =>
+      fetch(input, { ...init, cache: "no-store" }),
     now = () => Date.now(),
   ) {
     // Without storage, tiles are fetched as if there were no cache.
