@@ -52,6 +52,7 @@
       >
         Export diagnostic log
       </button>
+      <UiToggle v-if="isDesktop" v-model="aiAccess" label="AI access" />
     </template>
     <header
       v-if="serial.is_connected && !root.fullscreen"
@@ -117,6 +118,8 @@ import Shell from "@/components/ui/Shell.vue";
 import ConnectButton from "@/components/ConnectButton.vue";
 import UiButton from "@/components/ui/Button.vue";
 import SaveBar from "@/components/ui/SaveBar.vue";
+import UiToggle from "@/components/ui/Toggle.vue";
+import { aiAccess, setupToolHost } from "@/tools/host";
 import type { IconName } from "@/components/ui/Icon.vue";
 import { useTargetStore } from "./store/target";
 import { useInfoStore } from "./store/info";
@@ -135,6 +138,7 @@ export default defineComponent({
     ConnectButton,
     UiButton,
     SaveBar,
+    UiToggle,
     AlertPortal,
     ModalPortal,
     // Loaded lazily: the serial store it uses imports the router and Home,
@@ -156,6 +160,9 @@ export default defineComponent({
       constants: useConstantStore(),
       bleScan,
       cancelScan,
+      aiAccess,
+      // Only the desktop app can serve tools to the command line.
+      isDesktop: !!window.electron,
     };
   },
   data() {
@@ -215,6 +222,7 @@ export default defineComponent({
     window.addEventListener("beforeunload", this.onBeforeUnload);
     window.electron?.ipcRenderer.on("select-serial", this.selectSerial);
     window.electron?.ipcRenderer.on("select-usb-device", this.selectUSBDevice);
+    setupToolHost();
   },
   unmounted() {
     window.removeEventListener("beforeunload", this.onBeforeUnload);

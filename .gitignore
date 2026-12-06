@@ -35,3 +35,4 @@ quicksilver.log
 /build
 /out
 /dist-mobile
+/dist-cli

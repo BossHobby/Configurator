@@ -593,7 +593,7 @@ export class DFU {
 
         this.progress("write", bytes_flashed_total, bytes_total);
 
-        this.controlTransferOut(DFURequest.DNLOAD, wBlockNum++, 0, [
+        await this.controlTransferOut(DFURequest.DNLOAD, wBlockNum++, 0, [
           ...data_to_flash,
         ]);
 

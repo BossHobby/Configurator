@@ -6,7 +6,7 @@
       help="flash.reset"
     >
       <template #actions>
-        <spinner-btn type="button" @click="resetToBootloader()"
+        <spinner-btn type="button" :disabled="busy" @click="resetToBootloader()"
           >Reset to bootloader</spinner-btn
         >
       </template>
@@ -31,7 +31,7 @@
             id="flash-source"
             v-model="source"
             :options="sourceOptions"
-            :disabled="loading"
+            :disabled="busy"
           />
         </div>
 
@@ -47,7 +47,7 @@
                 class="absolute inset-0 cursor-pointer opacity-0"
                 type="file"
                 accept=".hex"
-                :disabled="loading"
+                :disabled="busy"
                 @change="updateFile()"
               />
             </span>
@@ -65,7 +65,7 @@
             id="flash-branch"
             v-model="branch"
             :options="branchOptions"
-            :disabled="loading"
+            :disabled="busy"
           />
         </div>
 
@@ -77,7 +77,7 @@
             id="flash-pull-request"
             v-model="pullRequest"
             :options="pullRequestOptions"
-            :disabled="loading"
+            :disabled="busy"
           />
         </div>
 
@@ -105,7 +105,7 @@
             id="flash-release"
             v-model="release"
             :options="releaseOptions"
-            :disabled="loading"
+            :disabled="busy"
           />
         </div>
 
@@ -118,7 +118,7 @@
             id="flash-vehicle"
             v-model="vehicle"
             :options="vehicleOptions"
-            :disabled="loading"
+            :disabled="busy"
           />
         </div>
 
@@ -134,7 +134,7 @@
               type="search"
               placeholder="Search targets…"
               autocomplete="off"
-              :disabled="loading"
+              :disabled="busy"
               @focus="dropdownActive = true"
               @blur="dropdownActive = false"
             />
@@ -161,9 +161,9 @@
         </div>
       </div>
 
-      <div v-if="Object.keys(progress).length" class="mt-5 space-y-2">
+      <div v-if="Object.keys(flash.progress).length" class="mt-5 space-y-2">
         <div
-          v-for="(v, k) in progress"
+          v-for="(v, k) in flash.progress"
           :key="k"
           class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-3 text-xs"
         >
@@ -181,7 +181,7 @@
              competes with the Connect button above it. -->
         <spinner-btn
           :variant="canFlash ? 'primary' : 'secondary'"
-          :aria-busy="loading"
+          :aria-busy="busy"
           :disabled="!canFlash"
           type="submit"
           >Flash firmware</spinner-btn
@@ -195,7 +195,9 @@
 import Panel from "@/components/ui/Panel.vue";
 import Icon from "@/components/ui/Icon.vue";
 import { defineComponent } from "vue";
-import { Flasher, type FlashProgress } from "@/store/flash/flash";
+import { Flasher } from "@/store/flash/flash";
+import type { FirmwareChoice } from "@/tools/tools";
+import { targetsBranch as targetsBranchOf } from "@/store/util/targets";
 import { github } from "@/store/util/github";
 import { Log } from "@/log";
 import { useFlashStore } from "@/store/flash";
@@ -226,7 +228,6 @@ export default defineComponent({
         { value: "pull_request", text: "Pull Request" },
         { value: "local", text: "Local" },
       ],
-      progress: [] as any[],
       source: "",
       release: undefined as string | undefined,
       branch: undefined as string | undefined,
@@ -236,6 +237,9 @@ export default defineComponent({
       currentTarget: undefined as string | undefined,
       target: undefined as any | undefined,
       file: undefined as File | undefined,
+      // While showing an AI tool call's choice, the fields do not reset each
+      // other.
+      applying: false,
     };
   },
   computed: {
@@ -349,8 +353,26 @@ export default defineComponent({
       });
       return fuse.search(this.targetSearch).map((r) => r.item);
     },
+    // The Targets branch matching the firmware chosen.
+    targetsBranch() {
+      if (!["release", "branch", "pull_request"].includes(this.source)) {
+        return undefined;
+      }
+      return targetsBranchOf(
+        this.source,
+        this.source == "branch" ? this.branch : undefined,
+      );
+    },
+    // Loading the lists, or flashing from here or for an AI tool call.
+    busy() {
+      return (
+        this.loading ||
+        !!this.flash.choice ||
+        Object.keys(this.flash.progress).length > 0
+      );
+    },
     canFlash() {
-      if (this.loading) {
+      if (this.busy) {
         return false;
       }
       if (this.source == "local") {
@@ -360,7 +382,14 @@ export default defineComponent({
     },
   },
   watch: {
+    targetsBranch(branch) {
+      if (branch) this.flash.loadTargets(branch).catch(() => {});
+    },
+    "flash.choice"(choice) {
+      if (choice) this.applyChoice(choice);
+    },
     async source() {
+      if (this.applying) return;
       this.loading = true;
       await this.flash.fetch(this.source);
       this.loading = false;
@@ -374,30 +403,68 @@ export default defineComponent({
       this.file = undefined;
     },
     release() {
+      if (this.applying) return;
       this.targetSearch = "";
       this.target = undefined;
       this.file = undefined;
     },
     branch() {
+      if (this.applying) return;
       this.targetSearch = "";
       this.target = undefined;
       this.file = undefined;
     },
     pullRequest() {
+      if (this.applying) return;
       this.targetSearch = "";
       this.target = undefined;
       this.file = undefined;
     },
     vehicle() {
+      if (this.applying) return;
       this.targetSearch = "";
       this.target = undefined;
       this.file = undefined;
     },
   },
   async created() {
+    if (this.flash.choice) return this.applyChoice(this.flash.choice);
     this.source = "release";
   },
   methods: {
+    /** Shows the firmware an AI tool call flashes. */
+    async applyChoice(choice: FirmwareChoice) {
+      this.applying = true;
+      this.loading = true;
+      try {
+        this.source = choice.source === "file" ? "local" : choice.source;
+        await this.flash.fetch(this.source);
+        if (choice.source === "release") {
+          this.release = choice.version ?? this.pickRelease();
+        } else if (choice.source === "branch") {
+          this.branch = choice.version ?? "develop";
+        } else if (choice.source === "pull_request") {
+          this.pullRequest = choice.version;
+        }
+        if (choice.vehicle) this.vehicle = choice.vehicle;
+        this.file = undefined;
+        if (this.targetsBranch)
+          await this.flash.loadTargets(this.targetsBranch);
+        const option = this.targetOptions.find(
+          (o) => o.value?.target === choice.target,
+        );
+        if (option) this.selectTarget(option);
+        else {
+          this.target = undefined;
+          this.targetSearch = "";
+        }
+        // Lets the watchers of the fields set above run while skipped.
+        await this.$nextTick();
+      } finally {
+        this.applying = false;
+        this.loading = false;
+      }
+    },
     async resetToBootloader() {
       this.currentTarget = await this.serial.hard_reboot();
     },
@@ -483,23 +550,18 @@ export default defineComponent({
           return Promise.resolve(undefined);
       }
     },
-    updateProgress(p: FlashProgress) {
-      const u = { ...this.progress };
-      u[p.task] = p;
-      this.progress = u;
-    },
     onSubmit(evt) {
       evt.preventDefault();
 
       this.loading = true;
 
       const flasher = new Flasher();
-      flasher.onProgress((p) => this.updateProgress(p));
+      flasher.onProgress((p) => this.flash.update_progress(p));
 
       return flasher
         .connect()
         .then(() => {
-          this.updateProgress({
+          this.flash.update_progress({
             task: "download",
             current: 10,
             total: 100,
@@ -510,7 +572,7 @@ export default defineComponent({
           if (!hexStr) {
             throw new Error("firmware not found");
           }
-          this.updateProgress({
+          this.flash.update_progress({
             task: "download",
             current: 90,
             total: 100,
@@ -525,7 +587,7 @@ export default defineComponent({
             hex.patch(ConfigOffsets[this.target.mcu], target);
           }
 
-          this.updateProgress({
+          this.flash.update_progress({
             task: "download",
             current: 100,
             total: 100,
@@ -548,7 +610,7 @@ export default defineComponent({
           });
         })
         .finally(() => {
-          this.progress = [];
+          this.flash.reset_progress();
           this.loading = false;
         });
     },

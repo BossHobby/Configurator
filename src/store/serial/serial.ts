@@ -352,6 +352,16 @@ export class Serial {
     }
   }
 
+  /**
+   * Reboots the connected board into its bootloader. QUICKSILVER reboots on
+   * the magic byte; the bl command covers a board still running Betaflight.
+   */
+  public async enterBootloader() {
+    await this.write(stringToUint8Array(HARD_REBOOT_MAGIC));
+    await asyncDelay(100);
+    await this.write(stringToUint8Array("\r\nbl\r\n"));
+  }
+
   public async hardReboot() {
     if (this.port) {
       throw new Error("port already connected");
@@ -366,9 +376,7 @@ export class Serial {
         .then((p) => p.name)
         .catch(() => undefined);
       await asyncDelay(100);
-      await this.write(stringToUint8Array(HARD_REBOOT_MAGIC));
-      await asyncDelay(100);
-      await this.write(stringToUint8Array("\r\nbl\r\n"));
+      await this.enterBootloader();
       return target;
     } finally {
       await this.close();

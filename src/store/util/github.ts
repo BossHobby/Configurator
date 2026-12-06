@@ -71,7 +71,7 @@ class Github {
     return releases;
   }
 
-  private async fetchArtifacts(branch: string) {
+  public async fetchArtifacts(branch: string) {
     const octokit = await this.kit();
     return octokit.rest.actions
       .listWorkflowRunsForRepo({

@@ -3,6 +3,7 @@ import { join } from "path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 
 import icon from "../icon.png?asset";
+import { startToolHost, stopToolHost } from "./tool-host";
 
 const USB_DEVICE_FILTER = [
   { vendorId: 0x0483, productId: 0xdf11 },
@@ -103,10 +104,19 @@ function createWindow(): void {
   };
   ipcMain.on("bluetooth-device", onBluetoothDevice);
 
+  // The window turns AI access on and off; its setting survives restarts.
+  const onToolHost = (_event: Electron.IpcMainEvent, enabled: boolean) => {
+    if (enabled) startToolHost(mainWindow);
+    else stopToolHost();
+  };
+  ipcMain.on("tool-host", onToolHost);
+
   mainWindow.on("closed", () => {
     session.removeListener("select-serial-port", onSelectSerialPort);
     session.removeListener("select-usb-device", onSelectUsbDevice);
     ipcMain.removeListener("bluetooth-device", onBluetoothDevice);
+    ipcMain.removeListener("tool-host", onToolHost);
+    stopToolHost();
     ipcMain.removeAllListeners("serial");
     ipcMain.removeAllListeners("usb-device");
   });
@@ -163,6 +173,8 @@ app.whenReady().then(() => {
 // Quit when all windows are closed, except on macOS. There, it's common
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
+app.on("will-quit", () => stopToolHost());
+
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
     app.quit();
