@@ -203,6 +203,9 @@
   "rate.low_rate_mulitplier": {
     "text": "Rates are multiplied by this value while the high rates switch is off, 1.0 keeps them unchanged"
   },
+  "rate.manual_expo": {
+    "text": "Wing stick expo in Manual mode, where the sticks move the surfaces directly. Higher values soften the surfaces around center; full stick still gives full throw. Matches INAV's manual_rc_expo and manual_rc_yaw_expo."
+  },
   "rate.mode": {
     "text": "Silverware, Betaflight and Actual rates option"
   },

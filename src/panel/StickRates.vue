@@ -28,7 +28,10 @@
           </thead>
           <tbody>
             <tr v-for="(val, index) in currentProfile.rate" :key="index">
-              <th scope="row" class="w-36">{{ rateLabelText(index) }}</th>
+              <th scope="row" class="w-36">
+                {{ rateLabelText(index) }}
+                <tooltip v-if="index == MANUAL_EXPO" entry="rate.manual_expo" />
+              </th>
               <td v-for="(axis, i) in axes" :key="axis">
                 <input
                   v-model.number="currentProfile.rate[index][i]"
@@ -116,37 +119,43 @@ export default defineComponent({
           [860, 860, 500],
           [0.8, 0.8, 0.6],
           [0.55, 0.0, 0.55],
+          [0.35, 0.35, 0.2],
         ],
         [
           [1.3, 1.3, 1.3],
           [0.7, 0.7, 0.7],
           [0.4, 0.4, 0.4],
+          [0.35, 0.35, 0.2],
         ],
         [
           [70, 70, 70],
           [670, 670, 670],
           [0.0, 0.0, 0.0],
+          [0.35, 0.35, 0.2],
         ],
       ],
       rateStep: [
-        [5, 0.05, 0.05],
-        [0.05, 0.05, 0.05],
-        [5, 5, 0.05],
+        [5, 0.05, 0.05, 0.05],
+        [0.05, 0.05, 0.05, 0.05],
+        [5, 5, 0.05, 0.05],
       ],
       rateLimits: [
         [
           { min: 0, max: 1800.0 },
           { min: 0, max: 1.0 },
           { min: 0, max: 1.0 },
+          { min: 0, max: 1.0 },
         ],
         [
           { min: 0, max: 3.0 },
           { min: 0, max: 3.0 },
           { min: 0, max: 1.0 },
+          { min: 0, max: 1.0 },
         ],
         [
           { min: 0, max: 500.0 },
           { min: 0, max: 1800.0 },
+          { min: 0, max: 1.0 },
           { min: 0, max: 1.0 },
         ],
       ],
@@ -173,10 +182,13 @@ export default defineComponent({
       ACTUAL_MAX_RATE: 1,
       ACTUAL_EXPO: 2,
 
+      // Wing firmware adds a fourth slot to every mode: Manual mode's expo.
+      MANUAL_EXPO: 3,
+
       rateLabels: [
-        ["MAX_RATE", "ACRO_EXPO", "ANGLE_EXPO"],
-        ["RC_RATE", "SUPER_RATE", "EXPO"],
-        ["CENTER_SENSITIVITY", "MAX_RATE", "EXPO"],
+        ["MAX_RATE", "ACRO_EXPO", "ANGLE_EXPO", "MANUAL_EXPO"],
+        ["RC_RATE", "SUPER_RATE", "EXPO", "MANUAL_EXPO"],
+        ["CENTER_SENSITIVITY", "MAX_RATE", "EXPO", "MANUAL_EXPO"],
       ],
     };
   },
@@ -204,7 +216,14 @@ export default defineComponent({
         );
         this.profile.rate.rates[this.profile.rate.profile].mode = val;
 
-        const copy = [...(this.rateBackup[val] || this.rateDefaults[val])];
+        // Keep the firmware's slot count, and the wing's manual expo across
+        // modes: it shapes the surfaces, not a rate.
+        const old = this.rateBackup[oldMode];
+        const copy = JSON.parse(
+          JSON.stringify(this.rateBackup[val] || this.rateDefaults[val]),
+        ).slice(0, old.length);
+        if (old.length > this.MANUAL_EXPO)
+          copy[this.MANUAL_EXPO] = old[this.MANUAL_EXPO];
         this.profile.rate.rates[this.profile.rate.profile].rate =
           copy as vec3_t[];
       },
