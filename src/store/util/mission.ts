@@ -772,10 +772,12 @@ export function formatDistance(meters: number) {
     : `${meters.toFixed(0)} m`;
 }
 
+// Minutes and seconds; the unit stays when the time is unknown, so columns
+// line up.
 export function formatDuration(seconds: number) {
-  if (!Number.isFinite(seconds)) return "–";
+  if (!Number.isFinite(seconds)) return "– min";
   const s = Math.round(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} min`;
 }
 
 // Files store degrees and m/s so they stay readable and editable by hand.

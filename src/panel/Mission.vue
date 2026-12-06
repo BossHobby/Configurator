@@ -209,6 +209,12 @@
             <dt class="text-xs text-muted">Est. time</dt>
             <dd class="font-semibold">{{ formatDuration(routeTime) }}</dd>
           </div>
+          <div v-if="homeDistances.length">
+            <dt class="text-xs text-muted">Farthest from {{ origin?.name }}</dt>
+            <dd class="font-semibold">
+              {{ formatDistance(Math.max(...homeDistances)) }}
+            </dd>
+          </div>
         </dl>
         <UiSelect
           v-if="!endsWithLanding"
@@ -246,12 +252,19 @@
       <div v-else class="mt-4 overflow-x-auto">
         <table
           class="w-full table-fixed text-sm tabular-nums"
-          :class="waypointTypes ? 'min-w-[58rem]' : 'min-w-[50rem]'"
+          :style="{
+            minWidth: `${(waypointTypes ? 58 : 50) + (homeDistances.length ? 6 : 0) - (holds ? 0 : 6)}rem`,
+          }"
         >
           <colgroup>
             <col class="w-14" />
             <col v-if="waypointTypes" class="w-32" />
-            <col :span="5 + (waypointSpeeds ? 1 : 0) + (arcs ? 1 : 0)" />
+            <col
+              :span="
+                4 + (holds ? 1 : 0) + (waypointSpeeds ? 1 : 0) + (arcs ? 1 : 0)
+              "
+            />
+            <col v-if="homeDistances.length" class="w-24" />
             <col class="w-36" />
             <col class="w-32" />
           </colgroup>
@@ -273,11 +286,18 @@
               <th v-if="waypointSpeeds" class="py-2 pr-2 font-medium">
                 Speed (km/h)
               </th>
-              <th class="py-2 pr-2 font-medium whitespace-nowrap">
+              <th v-if="holds" class="py-2 pr-2 font-medium whitespace-nowrap">
                 Hold (s) <tooltip entry="mission.hold" />
               </th>
               <th v-if="arcs" class="py-2 pr-2 font-medium whitespace-nowrap">
                 Arc (°) <tooltip entry="mission.arc" />
+              </th>
+              <th
+                v-if="homeDistances.length"
+                class="py-2 pr-2 font-medium whitespace-nowrap"
+                :title="`Straight-line distance from ${origin?.name} to the waypoint.`"
+              >
+                From {{ origin?.name }}
               </th>
               <th class="py-2 pr-2 font-medium">Leg</th>
               <th class="py-2 pr-2 font-medium">
@@ -400,7 +420,7 @@
                   "
                 />
               </td>
-              <td class="py-1.5 pr-2">
+              <td v-if="holds" class="py-1.5 pr-2">
                 <input
                   v-if="wp.type == WaypointType.Stop"
                   v-model.lazy="fields[index].hold"
@@ -438,8 +458,22 @@
                   >–</span
                 >
               </td>
+              <td
+                v-if="homeDistances.length"
+                class="py-1.5 pr-2 text-xs whitespace-nowrap text-muted"
+              >
+                {{ formatDistance(homeDistances[index]) }}
+              </td>
               <td class="py-1.5 pr-2 text-xs whitespace-nowrap text-muted">
-                {{ legLabel(index) }}
+                <template v-if="arrivalLeg(index)">
+                  <span class="block">{{
+                    formatDistance(arrivalLeg(index).distance)
+                  }}</span>
+                  <span class="block">{{
+                    formatDuration(arrivalLeg(index).time)
+                  }}</span>
+                </template>
+                <template v-else>–</template>
               </td>
               <td class="py-1.5 pr-2 text-right whitespace-nowrap">
                 <button
@@ -566,10 +600,10 @@ import {
   WAYPOINT_TYPE_NAMES,
   WING_VERTICAL_RATES,
   WaypointType,
+  distance,
   formatDistance,
   formatDuration,
   hasCoord,
-  legRadius,
   missionFromFile,
   missionLegs,
   missionPath,
@@ -726,6 +760,10 @@ export default defineComponent({
     waypointTypes(): boolean {
       return this.mission.limits.waypoint_types > 1;
     },
+    // Only Stop waypoints hold.
+    holds(): boolean {
+      return this.mission.waypoints.some((wp) => wp.type == WaypointType.Stop);
+    },
     // The vehicle flies legs as arcs.
     arcs(): boolean {
       return this.mission.limits.max_arc > 0;
@@ -825,6 +863,23 @@ export default defineComponent({
         this.cruiseSpeed,
         this.waypointSpeeds,
       );
+    },
+    // Where waypoint distances are measured from: home, or a Takeoff #1
+    // until home is known.
+    origin(): { name: string; point: GeoPoint } | undefined {
+      if (this.home) return { name: "home", point: this.home };
+      const first = this.mission.waypoints[0];
+      return first?.type == WaypointType.Takeoff
+        ? { name: "takeoff", point: first }
+        : undefined;
+    },
+    // Straight-line distance of each waypoint from the origin, empty
+    // without one.
+    homeDistances(): number[] {
+      const origin = this.origin;
+      return origin
+        ? this.mission.waypoints.map((wp) => distance(origin.point, wp))
+        : [];
     },
     routeDistance(): number {
       return this.legs.reduce((sum, leg) => sum + leg.distance, 0);
@@ -1016,18 +1071,10 @@ export default defineComponent({
       if (!above) return "on terrain";
       return `${Math.abs(above)} m ${above > 0 ? "above" : "below"} terrain`;
     },
-    legLabel(index: number) {
-      // Legs start at home when it is known, so the arrival leg of a point
-      // is offset by one.
-      const leg = this.legs[this.home ? index : index - 1];
-      if (!leg) return "–";
-      const wps = this.mission.waypoints;
-      const radius =
-        index > 0
-          ? legRadius(wps[index - 1], wps[index], waypointArc(wps, index))
-          : undefined;
-      const label = `${formatDistance(leg.distance)} · ${formatDuration(leg.time)}`;
-      return radius ? `${label} · r ${formatDistance(radius)}` : label;
+    // Legs start at home when it is known, so the arrival leg of a point
+    // is offset by one.
+    arrivalLeg(index: number) {
+      return this.legs[this.home ? index : index - 1];
     },
     // Takeoff only fits the first waypoint and Land only the last; the
     // current type stays listed so a misplaced one shows until changed.

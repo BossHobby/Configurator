@@ -14,8 +14,6 @@ on:
 permissions:
   actions: read
   contents: write
-  pages: write
-  id-token: write
 
 # Keep cleanup and every site publication in the same queue. Do not cancel
 # pending deletions when several branches finish building together.
@@ -33,9 +31,6 @@ jobs:
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # workflow_run and delete execute trusted code from the default branch.
       - uses: actions/checkout@v4
@@ -61,9 +56,3 @@ jobs:
         env:
           PAGES_SITE: site
           PAGES_ARTIFACT: artifact
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - uses: actions/deploy-pages@v4
-        id: deployment
