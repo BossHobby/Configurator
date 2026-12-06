@@ -35,6 +35,7 @@ function signature(tool: Tool) {
     if (p.positional) {
       if (p.type === "values") words.push("<path>=<json>...");
       else if (p.type === "input") words.push("<file|->");
+      else if (p.type === "json") words.push(`<${p.name}.json|->`);
       else if (p.type === "strings") words.push(`[${p.name}...]`);
       else words.push(p.required ? `<${p.name}>` : `[${p.name}]`);
     } else {
@@ -116,6 +117,19 @@ function parseParam(p: Param, word: string) {
   if (p.type === "integer") {
     const n = Number(word);
     if (!Number.isInteger(n)) throw new Error(`${p.name} must be an integer`);
+    return n;
+  }
+  // Inline JSON, else a file or - for stdin.
+  if (p.type === "json") {
+    try {
+      return JSON.parse(word);
+    } catch {
+      return JSON.parse(readInput(word));
+    }
+  }
+  if (p.type === "number") {
+    const n = Number(word);
+    if (!Number.isFinite(n)) throw new Error(`${p.name} must be a number`);
     return n;
   }
   return p.type === "input" ? readInput(word) : word;
@@ -223,7 +237,7 @@ async function main() {
       process.stdout.write(usage() + "\n");
       return true;
     }
-    const m = a.match(/^--([a-z]+)(?:=(.*))?$/);
+    const m = a.match(/^--([a-z][a-z-]*)(?:=(.*))?$/);
     if (m) {
       const v = m[2] ?? argv[++i];
       if (v === undefined) throw new Error(`missing value for --${m[1]}`);

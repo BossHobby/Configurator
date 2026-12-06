@@ -143,7 +143,7 @@ export function distance(a: GeoPoint, b: GeoPoint) {
 }
 
 // Meters north and east from a to b, as the firmware's nav_position_delta().
-function localDelta(a: GeoPoint, b: GeoPoint): [number, number] {
+export function localDelta(a: GeoPoint, b: GeoPoint): [number, number] {
   const rad = Math.PI / 180 / COORD_SCALE;
   return [
     (b.lat - a.lat) * rad * EARTH_RADIUS,
@@ -154,7 +154,8 @@ function localDelta(a: GeoPoint, b: GeoPoint): [number, number] {
   ];
 }
 
-function localPoint(a: GeoPoint, north: number, east: number): GeoPoint {
+// The point this many meters north and east of a.
+export function localPoint(a: GeoPoint, north: number, east: number): GeoPoint {
   const rad = Math.PI / 180 / COORD_SCALE;
   return {
     lat: Math.round(a.lat + north / EARTH_RADIUS / rad),
@@ -162,6 +163,22 @@ function localPoint(a: GeoPoint, north: number, east: number): GeoPoint {
       a.lon + east / (EARTH_RADIUS * Math.cos(a.lat * rad)) / rad,
     ),
   };
+}
+
+// Compass bearing in whole degrees from a to b, 0 to 359.
+export function bearing(a: GeoPoint, b: GeoPoint) {
+  const [north, east] = localDelta(a, b);
+  return (Math.round((Math.atan2(east, north) * 180) / Math.PI) + 360) % 360;
+}
+
+// Meters a wing turns no tighter than at cruise speed, as the firmware banks
+// it, at most 40 degrees.
+export function wingTurnRadius(cruiseSpeed: number, maxBankAngle: number) {
+  const bank = Math.min(maxBankAngle, 40);
+  if (!(cruiseSpeed > 0) || !(bank > 0)) return undefined;
+  return (
+    (cruiseSpeed * cruiseSpeed) / (9.80665 * Math.tan((bank * Math.PI) / 180))
+  );
 }
 
 // The circle a leg with an arc follows, as the firmware places it: the leg is

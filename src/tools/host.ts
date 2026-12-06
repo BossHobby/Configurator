@@ -16,6 +16,7 @@ import { useMissionStore } from "@/store/mission";
 import { useBlackboxStore } from "@/store/blackbox";
 import { useFlashStore } from "@/store/flash";
 import router from "@/router";
+import { missionFromFile, missionToFile } from "@/store/util/mission";
 import {
   checkArgs,
   encodeResult,
@@ -75,6 +76,10 @@ const UNAPPLIED =
 // Tools that write the profile, and so replace edits not yet applied.
 const PROFILE_WRITES = ["set", "apply", "profile-import"];
 const MISSION_WRITES = ["mission import", "mission clear"];
+// Shown in the planner as unsent edits for the user to review and upload.
+const MISSION_DRAFTS = ["mission edit"];
+// Run on the planner's mission even without a board.
+const PLANNING = ["mission edit", "mission check", "terrain map"];
 
 // The page showing each part of the profile, by path prefix; the longest
 // matching prefix wins.
@@ -128,7 +133,8 @@ function leafPaths(value: any, prefix = ""): string[] {
 
 /** The page showing most of what a change touched, if one does. */
 function pageFor(name: string, args: Record<string, any>) {
-  if (MISSION_WRITES.includes(name)) return "/mission";
+  if (MISSION_WRITES.includes(name) || MISSION_DRAFTS.includes(name))
+    return "/mission";
   if (name === "blackbox reset") return "/blackbox";
   let paths: string[] = [];
   if (name === "set") paths = Object.keys(args.values);
@@ -150,6 +156,7 @@ async function refresh(name: string) {
     useRootStore().reset_needs_apply();
   } else if (MISSION_WRITES.includes(name)) {
     await useMissionStore().fetch();
+    useMissionStore().shown++;
   } else if (name === "blackbox reset") {
     await useBlackboxStore().list_blackbox();
   }
@@ -247,7 +254,11 @@ async function handle(request: {
   // caller runs them. The next call connects again.
   if (tool.cliOnly) return release();
   // The caller opens the port itself when the app cannot reach the board.
-  if (!(await ensureConnected())) return { status: "unavailable" };
+  // Planning works on the planner's mission without a board, as the page
+  // does; other calls go back to the caller, which opens the port itself.
+  const connected = await ensureConnected();
+  if (!connected && !PLANNING.includes(tool.name))
+    return { status: "unavailable" };
   if (useRootStore().in_flight) {
     return { status: "error", message: "the craft is armed" };
   }
@@ -260,16 +271,21 @@ async function handle(request: {
       message: UNAPPLIED,
     };
   }
-  if (MISSION_WRITES.includes(tool.name) && useMissionStore().dirty) {
+  // Writes replace the planner's mission: an AI client's own draft may go,
+  // the user's edits may not. Edits build on them instead.
+  if (MISSION_WRITES.includes(tool.name) && useMissionStore().edited) {
     return {
       status: "error",
       message:
         "the user has mission edits in the Configurator not yet uploaded: ask them to upload or discard them first",
     };
   }
+  // Planning starts from what the planner shows, unsent changes included.
+  if (PLANNING.includes(tool.name) && args.mission === undefined)
+    args.mission = missionToFile(useMissionStore().mission);
   let result: any;
   try {
-    result = await runCollected(tool, board, args, {
+    result = await runCollected(tool, connected ? board : undefined, args, {
       progress: showProgress,
       findUsbDevice,
       firmwareChosen: (choice) => (useFlashStore().choice = choice),
@@ -279,6 +295,8 @@ async function handle(request: {
     useFlashStore().choice = null;
   }
   if (tool.name === "flash") await reconnectAfterFlash();
+  if (MISSION_DRAFTS.includes(tool.name))
+    useMissionStore().show_draft(missionFromFile(result.mission.data));
   await refresh(tool.name);
   // Shows the user what changed.
   const page = pageFor(tool.name, args);
@@ -298,12 +316,10 @@ export function setupToolHost() {
   ipc.removeAllListeners("tool-call");
   ipc.on("tool-call", (_event, id: number, request) => {
     handle(request)
-      .catch(
-        (err): ToolReply => ({
-          status: "error",
-          message: err instanceof Error ? err.message : String(err),
-        }),
-      )
+      .catch((err): ToolReply => ({
+        status: "error",
+        message: err instanceof Error ? err.message : String(err),
+      }))
       .then((reply) => ipc.send("tool-result", id, reply));
   });
 

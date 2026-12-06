@@ -1,11 +1,18 @@
 import {
   COORD_SCALE,
+  WaypointType,
   distance,
+  localPoint,
   pathAltitude,
+  pathReach,
   type GeoPoint,
+  type MissionIssue,
+  type MissionLeg,
   type PathVertex,
+  type Waypoint,
 } from "./mission.ts";
 
+import { decodePng } from "./png.ts";
 import { tileCache, type TileCachePolicy } from "./tile-cache.ts";
 
 // Terrarium-encoded elevation tiles from the AWS Terrain Tiles open dataset:
@@ -64,15 +71,11 @@ async function fetchTile(z: number, x: number, y: number) {
   const url = TERRAIN_URL.replace("{z}", String(z))
     .replace("{x}", String(x))
     .replace("{y}", String(y));
-  const image = await createImageBitmap(
-    await tileCache().get(url, TERRAIN_CACHE),
-  );
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = TILE_SIZE;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(image, 0, 0);
-  image.close();
-  return decodeTerrarium(ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE).data);
+  const blob = await tileCache().get(url, TERRAIN_CACHE);
+  const png = await decodePng(new Uint8Array(await blob.arrayBuffer()));
+  if (png.width != TILE_SIZE || png.height != TILE_SIZE)
+    throw new Error(`terrain tile is ${png.width}x${png.height}`);
+  return decodeTerrarium(png.rgba);
 }
 
 export class Terrain {
@@ -171,6 +174,18 @@ export class Terrain {
   }
 }
 
+// Terrain samples along a route, at least this far apart.
+const TERRAIN_STEP = 10;
+const TERRAIN_SAMPLES = 400;
+
+// Where along a route of this length the terrain is sampled.
+export function routeSamples(route: GeoPoint[], routeDistance: number) {
+  return sampleRoute(
+    route,
+    Math.max(TERRAIN_STEP, routeDistance / TERRAIN_SAMPLES),
+  );
+}
+
 // Points every `step` metres along the polyline, including each vertex, with
 // the distance from its start.
 export function sampleRoute(route: GeoPoint[], step: number) {
@@ -233,4 +248,224 @@ export function lowestClearance(
       lowest = s;
   }
   return lowest && { d: lowest.d, clearance: lowest.flight - lowest.ground };
+}
+
+// The climb out from the ground is not checked against terrain, up to #1 or
+// the warning clearance, whichever is lower. Without home the path starts at
+// #1, in the air.
+export function takeoffDistance(
+  path: PathVertex[],
+  waypoints: Waypoint[],
+  fromHome: boolean,
+) {
+  if (!fromHome || !waypoints.length) return 0;
+  const reach = pathReach(
+    path,
+    Math.min(waypoints[0].alt, TERRAIN_CLEARANCE_WARN),
+  );
+  return Number.isFinite(reach)
+    ? reach
+    : (path.find((v) => v.index == 0)?.d ?? 0);
+}
+
+// Legs that pass closer to the ground than the warning clearance. Legs start
+// at home when it is known, so the arrival leg of a waypoint is offset by one.
+export function terrainIssues(
+  profile: ProfileSample[],
+  legs: MissionLeg[],
+  takeoff: number,
+  fromHome: boolean,
+  waypointCount: number,
+): MissionIssue[] {
+  if (!profile.length) return [];
+  const issues: MissionIssue[] = [];
+  const offset = fromHome ? 0 : 1;
+  let from = 0;
+  legs.forEach((leg, i) => {
+    const to = from + leg.distance;
+    const low = lowestClearance(profile, from, to, takeoff);
+    from = to;
+    if (!low || low.clearance >= TERRAIN_CLEARANCE_WARN) return;
+    const index = i + offset;
+    const name =
+      index < waypointCount ? `The leg to #${index + 1}` : "The return home";
+    issues.push({
+      level: "warning",
+      index: index < waypointCount ? index : undefined,
+      msg:
+        low.clearance < 0
+          ? `${name} runs ${Math.round(-low.clearance)} m into the ground.`
+          : `${name} passes ${Math.round(low.clearance)} m above the ground, not counting trees and buildings.`,
+    });
+  });
+  return issues;
+}
+
+// A flight altitude too close to the ground below it, or a landing's ground
+// far from the elevation data. above: meters above the ground there.
+export function groundWarn(wp: Waypoint, above: number) {
+  return wp.type == WaypointType.Land
+    ? Math.abs(above) > LAND_GROUND_WARN
+    : above < TERRAIN_CLEARANCE_WARN;
+}
+
+// Radio waves bend round the earth's curve as if it were a third larger.
+const SIGHT_EARTH = (4 / 3) * 6371000; // meters
+// Meters between ground samples along a line, about a pixel of the data.
+const SIGHT_STEP = 20;
+// The pilot's antenna above the ground at home or the takeoff.
+export const PILOT_HEIGHT = 1.5;
+
+// Points along the line between two antennas, every SIGHT_STEP meters, ends
+// left out, with their distance from the first.
+function sightLine(from: GeoPoint, to: GeoPoint) {
+  const total = distance(from, to);
+  const n = Math.ceil(total / SIGHT_STEP);
+  const points: { point: GeoPoint; d: number }[] = [];
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    points.push({
+      point: {
+        lat: from.lat + (to.lat - from.lat) * t,
+        lon: from.lon + (to.lon - from.lon) * t,
+      },
+      d: total * t,
+    });
+  }
+  return { total, points };
+}
+
+// Every point the sight lines from one antenna to the others sample, to load
+// their tiles first.
+export function sightPoints(from: GeoPoint, targets: GeoPoint[]) {
+  return targets.flatMap((to) =>
+    sightLine(from, to).points.map((s) => s.point),
+  );
+}
+
+// The lowest height above sea at `to` from which the craft sees an antenna at
+// `from`, `eye` meters above sea, over the ground between them. A link
+// weakens before the line touches the ground, and the data is off by 10 to
+// 15 m: keep a margin above it. Needs the tiles of sightPoints() loaded.
+export function sightAltitude(
+  terrain: Terrain,
+  from: GeoPoint,
+  eye: number,
+  to: GeoPoint,
+) {
+  const { total, points } = sightLine(from, to);
+  let need = -Infinity;
+  for (const { point, d } of points) {
+    // The earth's bulge between the two raises the ground toward the line.
+    const obstacle =
+      terrain.elevation(point) + (d * (total - d)) / (2 * SIGHT_EARTH);
+    // The line passes eye + t * (craft - eye) here.
+    need = Math.max(need, eye + ((obstacle - eye) * total) / d);
+  }
+  return need;
+}
+
+export interface SightSample {
+  d: number; // meters along the route
+  need: number; // meters above launch the craft needs here to keep its link
+  flight: number; // its planned altitude here, meters above launch
+}
+
+export interface LegSight {
+  blocked: number; // meters of the leg flown out of sight
+  need: number; // the most altitude above launch it needs there
+}
+
+// Where each leg flies out of sight of the pilot, skipping the climb out
+// from the ground, undefined for a leg in sight throughout.
+export function legSight(
+  samples: SightSample[],
+  legs: MissionLeg[],
+  takeoff: number,
+): (LegSight | undefined)[] {
+  let from = 0;
+  return legs.map((leg) => {
+    const to = from + leg.distance;
+    let blocked = 0;
+    let need = -Infinity;
+    let prev: SightSample | undefined;
+    for (const s of samples) {
+      if (s.d < from || s.d > to || s.d <= takeoff) continue;
+      if (s.flight < s.need) {
+        need = Math.max(need, s.need);
+        if (prev && prev.flight < prev.need) blocked += s.d - prev.d;
+      }
+      prev = s;
+    }
+    from = to;
+    return Number.isFinite(need) ? { blocked, need } : undefined;
+  });
+}
+
+// Landings warned about on ground steeper than this, in degrees. The data
+// evens out the ground over 20 to 30 m, so small steep spots go unseen.
+export const LAND_SLOPE_WARN = 12;
+// Meters each way the slope at a landing is measured over.
+const SLOPE_SPAN = 25;
+
+// Degrees the ground slopes at a point, from the data around it.
+export function groundSlope(terrain: Terrain, p: GeoPoint) {
+  const at = (north: number, east: number) =>
+    terrain.elevation(localPoint(p, north, east));
+  const dn = (at(SLOPE_SPAN, 0) - at(-SLOPE_SPAN, 0)) / (2 * SLOPE_SPAN);
+  const de = (at(0, SLOPE_SPAN) - at(0, -SLOPE_SPAN)) / (2 * SLOPE_SPAN);
+  return (Math.atan(Math.hypot(dn, de)) * 180) / Math.PI;
+}
+
+// The points groundSlope() reads, to load their tiles first.
+export function slopePoints(p: GeoPoint) {
+  return [
+    localPoint(p, SLOPE_SPAN, 0),
+    localPoint(p, -SLOPE_SPAN, 0),
+    localPoint(p, 0, SLOPE_SPAN),
+    localPoint(p, 0, -SLOPE_SPAN),
+  ];
+}
+
+// Land waypoints set down in the sea, on a slope, or with their ground far
+// from the data there. launchElevation: the data's ground at the launch
+// point, which Land altitudes are measured from.
+export function landingIssues(
+  terrain: Terrain,
+  waypoints: Waypoint[],
+  launchElevation: number,
+): MissionIssue[] {
+  const issues: MissionIssue[] = [];
+  waypoints.forEach((wp, index) => {
+    if (wp.type != WaypointType.Land) return;
+    const n = index + 1;
+    const ground = terrain.elevation(wp);
+    if (!Number.isFinite(ground)) return;
+    if (ground <= 0.5) {
+      issues.push({
+        level: "warning",
+        index,
+        msg: `#${n} lands in the sea.`,
+      });
+      return;
+    }
+    const slope = groundSlope(terrain, wp);
+    if (slope > LAND_SLOPE_WARN)
+      issues.push({
+        level: "warning",
+        index,
+        msg: `#${n} lands on ground sloping about ${Math.round(slope)} degrees. Check the spot is flat and clear.`,
+      });
+    const above = launchElevation + wp.alt - ground;
+    if (Math.abs(above) > LAND_GROUND_WARN)
+      issues.push({
+        level: "warning",
+        index,
+        msg:
+          above < 0
+            ? `#${n} sets its ground ${Math.round(-above)} m below the terrain there: it would touch down before slowing for the ground.`
+            : `#${n} sets its ground ${Math.round(above)} m above the terrain there: it would descend slowly the rest of the way.`,
+      });
+  });
+  return issues;
 }

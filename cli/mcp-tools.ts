@@ -43,6 +43,10 @@ function paramSchema(p: Param): [string, any][] {
       return [[p.name, { type: "string", description, enum: p.enum }]];
     case "integer":
       return [[p.name, { type: "integer", description }]];
+    case "number":
+      return [[p.name, { type: "number", description }]];
+    case "json":
+      return [[p.name, { ...p.schema, description }]];
     case "strings":
       return [
         [p.name, { type: "array", items: { type: "string" }, description }],

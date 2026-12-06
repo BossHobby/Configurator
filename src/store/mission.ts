@@ -44,6 +44,11 @@ export const useMissionStore = defineStore("mission", {
     limits: { ...MISSION_DEFAULT_LIMITS } as MissionLimits,
     // Mission as last read from or written to the flight controller.
     stored: snapshot({ end_action: MissionEndAction.Hold, waypoints: [] }),
+    // The unsent mission an AI client last placed in the planner.
+    draft: undefined as string | undefined,
+    // Counts missions placed from outside the planner, which the page then
+    // shows whole.
+    shown: 0,
   }),
   getters: {
     supported() {
@@ -54,6 +59,10 @@ export const useMissionStore = defineStore("mission", {
     },
     dirty(state): boolean {
       return snapshot(this.mission) != state.stored;
+    },
+    // Unsent changes of the user's own, which an AI client must not replace.
+    edited(state): boolean {
+      return this.dirty && snapshot(this.mission) != state.draft;
     },
   },
   actions: {
@@ -83,6 +92,12 @@ export const useMissionStore = defineStore("mission", {
     load(mission: Mission) {
       this.end_action = mission.end_action;
       this.waypoints = mission.waypoints;
+    },
+    // An AI client's mission, unsent until the user uploads it.
+    show_draft(mission: Mission) {
+      this.load(mission);
+      this.draft = snapshot(mission);
+      this.shown++;
     },
     async fetch() {
       const res = await serial.command(QuicCmd.Mission, QuicMission.Get);

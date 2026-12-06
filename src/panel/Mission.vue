@@ -610,31 +610,28 @@ import {
   missionReturns,
   missionRoute,
   missionTime,
-  pathReach,
   missionToFile,
   newWaypoint,
   setWaypointType,
   splitLeg,
   validateMission,
   waypointArc,
+  wingTurnRadius,
   type GeoPoint,
   type MissionIssue,
   type PathVertex,
   type Waypoint,
 } from "@/store/util/mission";
 import {
-  LAND_GROUND_WARN,
   TERRAIN_CLEARANCE_WARN,
   Terrain,
-  lowestClearance,
-  sampleRoute,
+  groundWarn,
+  routeSamples,
+  takeoffDistance,
+  terrainIssues,
   terrainProfile,
   type ProfileSample,
 } from "@/store/util/terrain";
-
-// Terrain samples along the route, at least this far apart.
-const TERRAIN_STEP = 10;
-const TERRAIN_SAMPLES = 400;
 
 // Tiles stay cached while the app runs.
 const terrain = new Terrain();
@@ -768,14 +765,15 @@ export default defineComponent({
     arcs(): boolean {
       return this.mission.limits.max_arc > 0;
     },
-    // Meters a wing turns no tighter than at cruise speed, as the firmware
-    // banks it, at most 40 degrees.
+    // Meters a wing turns no tighter than at cruise speed.
     minArcRadius(): number | undefined {
       const navigation = this.profile.navigation;
-      const speed = navigation?.cruise_speed ?? 0;
-      const bank = Math.min(navigation?.max_bank_angle ?? 0, 40);
-      if (!this.info.is_wing || !(speed > 0) || !(bank > 0)) return undefined;
-      return (speed * speed) / (9.80665 * Math.tan((bank * Math.PI) / 180));
+      return this.info.is_wing
+        ? wingTurnRadius(
+            navigation?.cruise_speed ?? 0,
+            navigation?.max_bank_angle ?? 0,
+          )
+        : undefined;
     },
     // A landing ends the mission, so it has no end action.
     endsWithLanding(): boolean {
@@ -909,44 +907,18 @@ export default defineComponent({
       if (!Number.isFinite(this.launchElevation)) return [];
       return terrainProfile(this.ground, this.launchElevation, this.path);
     },
-    // The climb out from the ground is not checked against terrain, up to
-    // #1 or the warning clearance, whichever is lower.
+    // Distance along the route the climb out from the ground takes.
     takeoff(): number {
-      if (!this.home || !this.mission.waypoints.length) return 0;
-      const reach = pathReach(
-        this.path,
-        Math.min(this.mission.waypoints[0].alt, TERRAIN_CLEARANCE_WARN),
-      );
-      return Number.isFinite(reach)
-        ? reach
-        : (this.path.find((v) => v.index == 0)?.d ?? 0);
+      return takeoffDistance(this.path, this.mission.waypoints, !!this.home);
     },
     terrainIssues(): MissionIssue[] {
-      const profile = this.terrainProfile;
-      if (!profile.length) return [];
-      const issues: MissionIssue[] = [];
-      const offset = this.home ? 0 : 1;
-      let from = 0;
-      this.legs.forEach((leg, i) => {
-        const to = from + leg.distance;
-        const low = lowestClearance(profile, from, to, this.takeoff);
-        from = to;
-        if (!low || low.clearance >= TERRAIN_CLEARANCE_WARN) return;
-        const index = i + offset;
-        const name =
-          index < this.mission.waypoints.length
-            ? `The leg to #${index + 1}`
-            : "The return home";
-        issues.push({
-          level: "warning",
-          index: index < this.mission.waypoints.length ? index : undefined,
-          msg:
-            low.clearance < 0
-              ? `${name} runs ${Math.round(-low.clearance)} m into the ground.`
-              : `${name} passes ${Math.round(low.clearance)} m above the ground, not counting trees and buildings.`,
-        });
-      });
-      return issues;
+      return terrainIssues(
+        this.terrainProfile,
+        this.legs,
+        this.takeoff,
+        !!this.home,
+        this.mission.waypoints.length,
+      );
     },
     issues() {
       return [
@@ -965,6 +937,11 @@ export default defineComponent({
     },
   },
   watch: {
+    // A mission placed from outside, such as by an AI client.
+    "mission.shown"() {
+      this.selected = undefined;
+      this.$nextTick(() => this.map?.fit());
+    },
     tiles(value: TileProvider) {
       saveTileProvider(value);
     },
@@ -1031,8 +1008,7 @@ export default defineComponent({
         this.terrainState = "idle";
         return;
       }
-      const step = Math.max(TERRAIN_STEP, this.routeDistance / TERRAIN_SAMPLES);
-      const samples = sampleRoute(route, step);
+      const samples = routeSamples(route, this.routeDistance);
       this.terrainState = "loading";
       try {
         await terrain.load(samples.map((s) => s.point));
@@ -1059,10 +1035,7 @@ export default defineComponent({
     // A flight altitude too close to the ground, or a landing's ground far
     // from the elevation data.
     terrainWarn(wp: Waypoint) {
-      const above = this.aboveGround(wp);
-      return wp.type == WaypointType.Land
-        ? Math.abs(above) > LAND_GROUND_WARN
-        : above < TERRAIN_CLEARANCE_WARN;
+      return groundWarn(wp, this.aboveGround(wp));
     },
     terrainLabel(wp: Waypoint) {
       const above = Math.round(this.aboveGround(wp));

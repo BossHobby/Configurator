@@ -14,7 +14,13 @@ import {
   pathReach,
 } from "../src/store/util/mission.ts";
 import {
+  PILOT_HEIGHT,
   Terrain,
+  landingIssues,
+  legSight,
+  slopePoints,
+  sightAltitude,
+  sightPoints,
   decodeTerrarium,
   lowestClearance,
   sampleRoute,
@@ -245,4 +251,81 @@ test("clearance skips the takeoff and finds the lowest point", () => {
     clearance: 10,
   });
   assert.equal(lowestClearance(profile, 0, 100, 100), undefined);
+});
+
+test("line of sight clears ridges and the earth's curve", async () => {
+  const pilot = at(48, 11);
+  const target = at(48, 11.054); // 4 km east
+  const middle = worldPixel(at(48, 11.027)).x;
+  // A 100 m ridge three pixels wide halfway, on flat ground at sea level.
+  const terrain = (ridge) =>
+    new Terrain(async (z, x) => {
+      const tile = new Float32Array(256 * 256);
+      for (let i = 0; i < tile.length; i++) {
+        const px = x * 256 + (i % 256);
+        tile[i] = ridge && Math.abs(px - Math.floor(middle)) <= 1 ? 100 : 0;
+      }
+      return tile;
+    });
+  const eye = PILOT_HEIGHT;
+
+  const flat = terrain(false);
+  await flat.load(sightPoints(pilot, [target]));
+  // Over flat ground 4 km off, the earth's curve hides nothing above it.
+  const open = sightAltitude(flat, pilot, eye, target);
+  assert.ok(open < 1, `flat: ${open}`);
+
+  const hill = terrain(true);
+  await hill.load(sightPoints(pilot, [target]));
+  // Seen over a 100 m ridge halfway, the craft needs about twice its height.
+  const ridge = sightAltitude(hill, pilot, eye, target);
+  assert.ok(ridge > 195 && ridge < 205, `ridge: ${ridge}`);
+});
+
+test("legs report how far they fly out of sight", () => {
+  const samples = [
+    { d: 0, need: 50, flight: 0 }, // the climb out is not checked
+    { d: 100, need: 50, flight: 30 },
+    { d: 150, need: 60, flight: 30 },
+    { d: 200, need: 10, flight: 30 },
+    { d: 300, need: 10, flight: 30 },
+  ];
+  assert.deepEqual(
+    legSight(samples, [{ distance: 250 }, { distance: 50 }], 10),
+    [{ blocked: 50, need: 60 }, undefined],
+  );
+});
+
+test("landings in the sea, on slopes or off the ground are warned about", async () => {
+  // Ground rising eastward by `rise` meters a pixel, from `base`.
+  const ground = (base, rise) =>
+    new Terrain(async (z, x) => {
+      const tile = new Float32Array(256 * 256);
+      for (let i = 0; i < tile.length; i++)
+        tile[i] = base + rise * (x * 256 + (i % 256));
+      return tile;
+    });
+  const spot = at(48, 11);
+  const land = (alt) => [
+    { ...spot, alt: 30, speed: 0, type: WaypointType.Takeoff, hold: 0, arc: 0 },
+    { ...spot, alt, speed: 0, type: WaypointType.Land, hold: 0, arc: 0 },
+  ];
+  const issues = async (terrain, alt, launch) => {
+    await terrain.load([spot, ...slopePoints(spot)]);
+    return landingIssues(terrain, land(alt), launch).map((i) => i.msg);
+  };
+
+  assert.deepEqual(await issues(ground(0, 0), 0, 0), ["#2 lands in the sea."]);
+  assert.deepEqual(await issues(ground(100, 0), 0, 100), []);
+  assert.match(
+    (await issues(ground(100, 0), -30, 100))[0],
+    /30 m below the terrain/,
+  );
+  assert.match(
+    (await issues(ground(100, 0), 20, 100))[0],
+    /20 m above the terrain/,
+  );
+  // About 12.8 m a pixel here: 5 m a pixel is a slope of about 21 degrees.
+  const flat = 100 - 5 * worldPixel(spot).x;
+  assert.match((await issues(ground(flat, 5), 0, 100))[0], /sloping about 21/);
 });
