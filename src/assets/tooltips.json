@@ -306,17 +306,11 @@
   "wing.autolaunch.accel_threshold": {
     "text": "Forward acceleration needed to detect a throw, in g. Launch detection can also come from GPS speed."
   },
-  "wing.autolaunch.detect_time_ms": {
-    "text": "How long a launch detection condition must remain true before the throw is accepted. A longer time rejects brief spikes."
-  },
   "wing.autolaunch.finish_ms": {
     "text": "Time to blend launch throttle and pitch back toward pilot control when the climb ends. A mission, loiter, cruise or RTH switch that is on takes over from the climb instead. Roll or pitch movement beyond Stick Deadband ends this ramp early."
   },
-  "wing.autolaunch.idle_delay_ms": {
-    "text": "Delay after raising throttle with autolaunch armed, before ramping to Idle Throttle and waiting for the throw."
-  },
   "wing.autolaunch.idle_throttle": {
-    "text": "Motor throttle while waiting for a throw and during the motor delay. A nonzero value can spin the motor before launch; 0 keeps it stopped."
+    "text": "Motor throttle while waiting for the throw and until the hand lets go. Raising the throttle ramps to it over 1.5 s before a throw is accepted. A nonzero value spins the motor before launch; 0 keeps it stopped."
   },
   "wing.autolaunch.max_altitude": {
     "text": "GPS altitude gain above the launch reference that ends the climb and starts the finish ramp. Requires GPS lock and a valid launch altitude reference. 0 disables this exit condition."
@@ -324,14 +318,11 @@
   "wing.autolaunch.min_time_ms": {
     "text": "Minimum time from launch detection before roll or pitch stick movement can cancel the launch. Does not prevent disarming or switching autolaunch off."
   },
-  "wing.autolaunch.motor_delay_ms": {
-    "text": "Delay before ramping to Launch Throttle after the throw is released. The motor stays at Idle Throttle during this delay."
-  },
   "wing.autolaunch.pitch_angle": {
     "text": "Target pitch attitude during autolaunch, in degrees. Positive values command a nose-up climb."
   },
   "wing.autolaunch.spinup_ms": {
-    "text": "Time to ramp from Idle Throttle to Launch Throttle after the motor delay."
+    "text": "Time to ramp from Idle Throttle to Launch Throttle, starting when the hand lets go of the throw."
   },
   "wing.autolaunch.stick_deadband": {
     "text": "Roll or pitch stick movement from center needed to cancel autolaunch after Min Launch Time, as a percentage of stick travel. During the finish ramp, this movement ends the handover immediately."

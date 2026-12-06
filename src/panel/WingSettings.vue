@@ -36,19 +36,6 @@
               max="50"
             />
           </div>
-          <div class="form-row">
-            <label for="wing-autolaunch-detect-time-ms" class="form-label"
-              >Detect Time (ms) <tooltip entry="wing.autolaunch.detect_time_ms"
-            /></label>
-            <input
-              id="wing-autolaunch-detect-time-ms"
-              v-model.number="profile.wing.autolaunch.detect_time_ms"
-              class="form-input"
-              type="number"
-              step="10"
-              min="0"
-            />
-          </div>
         </div>
       </fieldset>
       <fieldset class="min-w-0 border-t border-line pt-4">
@@ -66,32 +53,6 @@
               step="1"
               min="0"
               max="100"
-            />
-          </div>
-          <div class="form-row">
-            <label for="wing-autolaunch-idle-delay-ms" class="form-label"
-              >Idle Delay (ms) <tooltip entry="wing.autolaunch.idle_delay_ms"
-            /></label>
-            <input
-              id="wing-autolaunch-idle-delay-ms"
-              v-model.number="profile.wing.autolaunch.idle_delay_ms"
-              class="form-input"
-              type="number"
-              step="50"
-              min="0"
-            />
-          </div>
-          <div class="form-row">
-            <label for="wing-autolaunch-motor-delay-ms" class="form-label"
-              >Motor Delay (ms) <tooltip entry="wing.autolaunch.motor_delay_ms"
-            /></label>
-            <input
-              id="wing-autolaunch-motor-delay-ms"
-              v-model.number="profile.wing.autolaunch.motor_delay_ms"
-              class="form-input"
-              type="number"
-              step="50"
-              min="0"
             />
           </div>
           <div class="form-row">

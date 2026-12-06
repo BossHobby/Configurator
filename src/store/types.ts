@@ -252,9 +252,6 @@ export interface profile_wing_autolaunch_t {
   throttle: number;
   pitch_angle: number;
   stick_deadband: number;
-  detect_time_ms: number;
-  idle_delay_ms: number;
-  motor_delay_ms: number;
   spinup_ms: number;
   min_time_ms: number;
   timeout_ms: number;
