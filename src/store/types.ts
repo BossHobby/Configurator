@@ -67,6 +67,12 @@ export enum pid_voltage_compensation_t {
   PID_VOLTAGE_COMPENSATION_ACTIVE,
 }
 
+export enum battery_chemistry_t {
+  BATTERY_CHEMISTRY_LIPO,
+  BATTERY_CHEMISTRY_LIHV,
+  BATTERY_CHEMISTRY_LIION,
+}
+
 export type vec3_t = number[];
 
 export interface rate_t {
@@ -137,6 +143,7 @@ export interface profile_motor_t {
 
 export interface profile_voltage_t {
   lipo_cell_count: number;
+  chemistry?: battery_chemistry_t;
   pid_voltage_compensation: pid_voltage_compensation_t;
   vbattlow: number;
   actual_battery_voltage: number;

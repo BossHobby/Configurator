@@ -15,6 +15,13 @@
           }))
         "
       />
+      <FieldSelect
+        v-if="profile.voltage.chemistry !== undefined"
+        v-model="profile.voltage.chemistry"
+        label="Battery chemistry"
+        help="voltage.chemistry"
+        :options="chemistryOptions"
+      />
       <label
         v-for="field in fields"
         :key="field.key"
@@ -61,7 +68,7 @@ export default defineComponent({
   data() {
     return {
       fields: [
-        { key: "lipo_cell_count", label: "LiPo cell count", step: 1 },
+        { key: "lipo_cell_count", label: "Cell count", step: 1 },
         { key: "vbattlow", label: "Voltage warning threshold (V)", step: 0.1 },
         {
           key: "actual_battery_voltage",
@@ -75,6 +82,11 @@ export default defineComponent({
         },
         { key: "vbat_scale", label: "Voltage meter scale", step: 1 },
         { key: "ibat_scale", label: "Current meter scale", step: 1 },
+      ],
+      chemistryOptions: [
+        { value: 0, label: "LiPo" },
+        { value: 1, label: "LiHV" },
+        { value: 2, label: "Li-ion" },
       ],
       pidVoltageCompensationOptions: [
         { value: 0, text: "Off" },

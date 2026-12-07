@@ -260,6 +260,9 @@
   "voltage.ibat_scale": {
     "text": "Use the value provided by the FC manufacturer"
   },
+  "voltage.chemistry": {
+    "text": "Sets the cell voltages used for cell count autodetect and PID voltage compensation. Li-ion autodetect is reliable up to 4S unless the pack is plugged in empty; set the cell count for larger packs"
+  },
   "voltage.lipo_cell_count": {
     "text": "Enter the number of cells, leave at 0 to use autodetect"
   },
